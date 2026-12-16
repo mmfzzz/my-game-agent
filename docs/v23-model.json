@@ -1,0 +1,147 @@
+{
+  "calls": 8,
+  "results": [
+    {
+      "prompt": "《云端邮局》粉色兔子在晨光花园，40秒接住8颗星星，3条命。",
+      "state": "succeeded",
+      "error": null,
+      "usage": [
+        {
+          "role": "Artist",
+          "model": "deepseek-flash",
+          "incoming": 324,
+          "outgoing": 150,
+          "usd": 0.00027719999999999996
+        },
+        {
+          "role": "Planner",
+          "model": "deepseek-flash",
+          "incoming": 536,
+          "outgoing": 196,
+          "usd": 0.000396
+        },
+        {
+          "role": "Balance",
+          "model": "deepseek-flash",
+          "incoming": 519,
+          "outgoing": 40,
+          "usd": 0.00016606799999999998
+        },
+        {
+          "role": "Coder",
+          "model": "deepseek-flash",
+          "incoming": 559,
+          "outgoing": 26,
+          "usd": 0.000123636
+        },
+        {
+          "role": "Fixer",
+          "model": "deepseek-flash",
+          "incoming": 621,
+          "outgoing": 45,
+          "usd": 0.000127404
+        }
+      ],
+      "method": "文本模型设计",
+      "design": {
+        "scene": 3,
+        "hero": "bunny",
+        "accent": "#FFB3D1",
+        "sky": "#FFF1F8",
+        "horizon": "#C7E8D0",
+        "details": "petals",
+        "summary": "晨光花园里的粉色兔子邮差，在花丛间跳跃接住8颗星星，三条命，花瓣随风飘落，注意避开荆棘。"
+      },
+      "sprite": "逐像素设计",
+      "checks": [
+        "配色与绘制参数有效",
+        "128 × 128 透明角色",
+        "960 × 540 不透明场景",
+        "浏览器加载与试玩通过"
+      ],
+      "warning": null,
+      "sent": false,
+      "metrics": {
+        "runs": [
+          {
+            "policy": "idle",
+            "win": false,
+            "seconds": 40.02,
+            "points": 4,
+            "lives": 3,
+            "inputs": 0,
+            "outcome": "再试一次"
+          },
+          {
+            "policy": "normal",
+            "win": true,
+            "seconds": 8.12,
+            "points": 8,
+            "lives": 3,
+            "inputs": 49,
+            "outcome": "挑战成功！"
+          },
+          {
+            "policy": "expert",
+            "win": true,
+            "seconds": 8.05,
+            "points": 8,
+            "lives": 3,
+            "inputs": 94,
+            "outcome": "挑战成功！"
+          }
+        ],
+        "wins": 2,
+        "difficulty": "可通关",
+        "effects": [],
+        "restart": true
+      }
+    },
+    {
+      "prompt": "《潮汐工坊》海底潜艇经营咖啡店，制作拿铁，60秒完成6单。参考视频的色彩。",
+      "state": "failed",
+      "error": "生成失败，请检查素材及服务日志",
+      "usage": [
+        {
+          "role": "Artist",
+          "model": "deepseek-flash",
+          "incoming": 383,
+          "outgoing": 192,
+          "usd": 0.000307668
+        },
+        {
+          "role": "Planner",
+          "model": "deepseek-flash",
+          "incoming": 548,
+          "outgoing": 187,
+          "usd": 0.000313536
+        },
+        {
+          "role": "Balance",
+          "model": "deepseek-flash",
+          "incoming": 527,
+          "outgoing": 88,
+          "usd": 0.00022606799999999998
+        }
+      ],
+      "method": "文本模型设计",
+      "design": {
+        "scene": 1,
+        "hero": "sub",
+        "accent": "#f8057e",
+        "sky": "#2e11bd",
+        "horizon": "#00fea3",
+        "details": "bubbles",
+        "summary": "深海霓虹潜艇咖啡店，制作拿铁限时60秒完成6单。荧光绿与紫蓝背景，气泡上升，订单快速变化，建议按提示快速点击调配。"
+      },
+      "sprite": "逐像素设计",
+      "checks": [
+        "配色与绘制参数有效",
+        "128 × 128 透明角色",
+        "960 × 540 不透明场景"
+      ],
+      "warning": null,
+      "sent": false
+    }
+  ]
+}

@@ -34,7 +34,9 @@ flowchart LR
 | --- | --- |
 | users | UUID、唯一邮箱、展示名、带盐的密码摘要。种子作者无登录凭证 |
 | sessions | 主键是随机会话令牌的 SHA-256，关联 owner 和到期时间 |
-| assets | UUID 关联所有者、对象键和字节数。任务仅能引用自己上传的素材 |
+| visual_assets | 所有者从 assets 关联，保存图片参数、色板或视频采样信息 |
+| artwork | 按任务保存角色、背景、参考素材选择和美术验收报告 |
+| assets | UUID 关联所有者、对象键和字节数。任务仅能引用自己上传或生成的素材 |
 | tasks | 关联作者和可选素材。持久化 prompt、mode、state、step、error、created |
 | logs | 每行对应 task、agent、detail、at，按写入顺序回放 |
 | games | 成功任务 ID 同时是游戏 ID。published 为空表示草稿，非空为发布时间。保存作者、标题、简介、标签、封面索引与加载次数 |
@@ -53,9 +55,11 @@ flowchart LR
 | --- | --- |
 | POST /api/register、/api/login | email、password，成功建立 HttpOnly 会话 |
 | GET /api/me、POST /api/logout | 返回当前身份、规划模式、存储源，或撤销会话 |
-| POST /api/assets | 二进制请求体，返回 asset ID |
-| POST /api/tasks | prompt、可选 parent 与 asset。父任务要求本人拥有且已成功，省略 asset 沿用，显式 null 移除，返回任务 id |
-| GET /api/tasks、/api/tasks/:id | 本人最近 30 个任务，或单任务及 logs、manifest、published、conversation、checks、usage、workflow、evaluation |
+| POST /api/assets | 二进制请求体，返回 asset ID 和解析结果 |
+| GET /api/assets | 本人的视觉素材，before 游标翻页，每页最多 24 项 |
+| GET /api/assets/:id/preview | 仅本人可读取的 PNG 预览 |
+| POST /api/tasks | prompt、可选 parent、asset 与 [art](v23.md)。父任务要求本人拥有且已成功，省略 asset 沿用，显式 null 移除，返回任务 id |
+| GET /api/tasks、/api/tasks/:id | 本人最近 30 个任务，或单任务及 logs、manifest、published、conversation、checks、usage、workflow、evaluation、art |
 | POST /api/games/:id/publish | 仅作者可将成功产物从草稿变为公开。重复请求返回 409 |
 | GET /api/games、/api/games/:id | 公开列表，或单作品信息。详情只向作者额外开放其草稿 |
 | POST /api/games/:id/play | 收到 ready 后记录已发布作品的加载次数，非去重人数 |
@@ -119,7 +123,7 @@ flowchart LR
 
 ## 从创意到游戏
 
-1. API 先写 pending，再排队。Asset 读取素材，文本取前 1000 个字符加入创意，图片作为角色并可传给模型，视频仅作为背景。日志与状态独立持久化。前端每 350 ms 查询一次，刷新后可恢复最近任务。
+1. API 先写 pending，再排队。Asset 读取素材，文本取前 1000 个字符加入创意，图片与视频通过[美术流程](v23.md)解析，用作角色、背景或视觉参考。日志与状态独立持久化。前端每 350 ms 查询一次，刷新后可恢复最近任务。
 2. Memory 按父链恢复历史，界面最多 30 轮，模型取最近 6 轮和上一版完整规格。Planner 制定规格，Balance 独立复核。两者共享服务，分别使用角色提示和上下文。local 与 seed 模式只解析规则。提示词见 [planner.py](../backend/planner.py) 与 [program.py](../backend/program.py)。
 3. Reviewer 约束玩法、时间、数量、速度和目标密度，失败时 Repair 带着反馈再试一次。Designer 编排关卡。Coder 生成不超过 16 条事件规则，触发器、条件、动作均使用枚举。Builder 将有界整数和枚举编译为事件处理函数。标题和提示只作为数据，不插入代码。对明确的每 N 秒护盾指令再做时钟检查。
 4. Tester 在断网容器中运行 Chromium，通过 Playwright 路由装载同一组候选文件。检查资源、首帧、开始、键盘输入、时钟、状态、脚本错误和后续绘制。诊断返回 Fixer 后最多修复并复测两次。每次浏览器等待上限 35 秒，模型连接超时 15 秒，读取超时 120 秒。上传回读、生成 SHA-256 清单后写入 games 和 versions，预览 ready 后可发布。内置样例使用可信规则和文件校验，启动时跳过浏览器，另由浏览器套件覆盖。
@@ -130,7 +134,7 @@ flowchart LR
 
 游戏清单位于 `games/{uuid}/manifest.json`。protocol=1，entry 固定为 index.html，files 包含 game.js、logic.js、level.js、HTML 和可选 actor 文件，controls 和 goal 是中文玩法提示。Play 读取数据库中的 manifest 键，校验协议和入口，在对应源创建 sandbox 仅允许脚本的 iframe。子页面发送 ready 或 fail，父页面验证消息来源窗口与不透明源。8 秒清单超时或 12 秒初始化超时后提供重试。
 
-模型只能给出 JSON 规格与事件程序，编译器序列化关卡数据并从白名单生成 logic.js，不执行模型返回的 JS。CSP 限制游戏的脚本、图片与视频来源，禁止表单和任意外连。平台表单检查来源，密码使用 scrypt，数据库使用参数绑定。每用户限制三个未完成任务。上传检查大小和文件特征，原始 uploads 路径不对浏览器开放。
+模型只能给出 JSON 规格与事件程序，编译器序列化关卡数据并从白名单生成 logic.js，不执行模型返回的 JS。CSP 限制游戏的脚本、图片与视频来源，禁止表单和任意外连。平台表单检查来源，密码使用 scrypt，数据库使用参数绑定。每用户限制三个未完成任务。上传检查大小、文件特征和媒体解码，原始 uploads 路径不对浏览器开放。
 
 **边界**　作品包通过随机 UUID 地址读取，知道草稿产物链接的人也可读取文件。私密素材需先实现私有桶和短期签名 URL。当前不提供媒体病毒扫描、完整内容审核、分布式限流和玩家浏览器的硬 CPU 配额。沙箱不能代替进程隔离。上线需设置 HTTPS、Secure Cookie、独立域、模型配额、文件解码和分辨率限制。日志避免输出密码和 Key，创意原文存在数据库，正式环境需保留期限和删除机制。
 
