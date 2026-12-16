@@ -13,6 +13,12 @@
 | 测试证据 | [首页](home.jpg)、[移动端](mobile.jpg)、[预览](create.jpg)、[游玩](play.jpg)、[SQL 和服务日志](verification.txt)、[模型替身测试](model-test.txt) |
 | 完成度与 AI 协作 | 见以下各节 |
 
+## V2.5 游戏社区验收
+
+[复测步骤](v25.md) · [个人主页](v25-profile.png) · [手机端](v25-mobile.png) · [游戏详情](v25-detail.png) · [游戏排行榜](v25-rankings.png)
+
+使用独立数据卷和双账号 Chrome 测试，检查登录返回、昵称和头像、关注与取关、粉丝与关注动态、详情页互动、分享地址、游玩、Remix、榜单切换与玩法筛选。接口测试另覆盖下架、个人数据隔离、重复请求和分页。未使用付费模型。
+
 ## V2.4 创作工作台验收
 
 [操作与复测说明](v24.md) · [版本时间线与差异](v24-editor.png) · [移动端 Remix](v24-mobile.png)

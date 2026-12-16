@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import community, config, db, media, store, worker, studio
+from . import community, config, db, media, store, worker, studio, social
 from .inference import PlanError
 
 GAMES = """SELECT g.*,u.name author,v.manifest FROM games g
@@ -205,6 +205,31 @@ def preview(aid: str, owner=Depends(authenticated)):
     return Response(store.get(f"uploads/{aid}/preview.png"),media_type="image/png")
 
 
+@app.get("/api/creators/{uid}")
+def creator(uid: str, tab: str = "works", offset: int = 0, user=Depends(current)):
+    return social.profile(uid, user["id"] if user else "", tab, offset)
+
+
+@app.post("/api/profile")
+def edit_profile(owner=Depends(authenticated), body=Depends(payload)):
+    return social.edit(owner, body)
+
+
+@app.post("/api/creators/{uid}/follow")
+def follow(uid: str, owner=Depends(authenticated), body=Depends(payload)):
+    return social.follow(uid, owner, body)
+
+
+@app.get("/api/rankings")
+def rankings(sort: str = "hot", mode: str = "", offset: int = 0):
+    return social.rankings(sort, mode, offset)
+
+
+@app.get("/api/games/{gid}/detail")
+def detail(gid: str, user=Depends(current)):
+    return social.detail(gid, user["id"] if user else "")
+
+
 @app.get("/api/games")
 def games(user=Depends(current)):
     return community.feed(GAMES, user["id"] if user else "")
@@ -376,7 +401,7 @@ def task(tid: str, owner=Depends(authenticated)):
 def frontend(path: str):
     if path.startswith("api/"):
         raise HTTPException(404, "接口不存在")
-    name = path if path in {"app.js", "style.css", "arcade.png", "studio.js", "studio.css"} else "index.html"
+    name = path if path in {"app.js", "style.css", "arcade.png", "studio.js", "studio.css", "social.js", "social.css"} else "index.html"
     csp = (f"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src {config.ORIGIN}; "
            f"connect-src 'self' {config.ORIGIN}; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
     return FileResponse(config.ROOT / "public" / name, headers={"Content-Security-Policy": csp})

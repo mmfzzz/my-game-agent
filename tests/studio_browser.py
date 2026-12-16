@@ -98,7 +98,8 @@ def exercise(browser,base):
     expect(other).to_have_url(second.replace("/studio/","/play/"))
     author.goto(base+"/")
     for title in ("深海拾光","落日狐途"):
-        author.locator(".card").filter(has_text=title).first.click()
+        author.locator(".tile").filter(has=author.locator('a[href^="/profile/seed-"]')).locator(
+            ".card").filter(has_text=title).first.click()
         author.click("#remixGame")
         ready(author)
         author.goto(base+"/")

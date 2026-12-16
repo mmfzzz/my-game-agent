@@ -9,6 +9,7 @@ const esc = (x) =>
       ],
   );
 const shapes = {
+  share: "M9 15l6-6M10 6l1-1a5 5 0 0 1 7 7l-2 2M14 18l-1 1a5 5 0 0 1-7-7l2-2",
   heart: "M20.8 4.9a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 1 0-7.8 7.8L12 21.2l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z",
   save: "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z",
   chat: "M21 11.5a9 8.5 0 0 1-9 8.5 10 10 0 0 1-4-.9L3 21l1.3-4.9A8.5 8.5 0 0 1 3 11.5a9 8.5 0 0 1 18 0ZM8 12h.1m3.9 0h.1m3.9 0h.1",
@@ -72,8 +73,8 @@ async function boot() {
     return;
   }
   $("nav").innerHTML =
-    `${logo}<a class="navlink ${route ? "" : "active"}" href="/">发现游戏</a>${me.user ? `<a class="navlink studioLink ${route==="studio"?"active":""}" href="/studio">工作台</a>` : ""}<div class="spacer"></div>
- <a href="/create" class="btn primary small">${icon("plus")}创作游戏</a>${me.user ? `<span class="user">${esc(me.user.name)}</span><button id="logout" class="plain">退出</button>` : '<a href="/login" class="btn outline small">登录</a>'}`;
+    `${logo}<a class="navlink ${route ? "" : "active"}" href="/">发现游戏</a><a class="navlink rankingLink ${route==="rankings"?"active":""}" href="/rankings">排行榜</a>${me.user ? `<a class="navlink studioLink ${route==="studio"?"active":""}" href="/studio">工作台</a>` : ""}<div class="spacer"></div>
+ <a href="/create" class="btn primary small">${icon("plus")}创作游戏</a>${me.user ? `<a class="user" href="/profile/${me.user.id}" title="我的主页"><span>${esc(me.user.name)}</span><b>我的主页</b></a><button id="logout" class="plain">退出</button>` : '<a href="/login" class="btn outline small">登录</a>'}`;
   if (me.user)
     $("#logout").onclick = async () => {
       await api("logout", {});
@@ -84,6 +85,10 @@ async function boot() {
   else if (route === "studio") {
     const {openStudio} = await import("/studio.js");
     await openStudio({api,main,esc,art,icon,mount,warn,id});
+  }
+  else if (["profile","game","rankings"].includes(route)) {
+    const {openCommunity} = await import("/social.js");
+    await openCommunity({api,main,esc,art,icon,warn,id,route,me,date,bindDiscussion,bindRemix});
   }
   else if (route === "play") await play();
   else await home();
@@ -160,9 +165,12 @@ async function home() {
        <a class="card" href="/play/${g.id}">
          <div class="thumb">${art(g)}<span>${icon("play")} ${g.plays}</span>${tab === "picks" ? `<b class="reason">${esc(g.reason)}</b>` : ""}</div>
          <div class="info"><div class="row"><h3>${esc(g.title)}</h3><div class="spacer"></div>${g.tags.split(",").map(tag=>`<small>${esc(tag)}</small>`).join("")}</div>
-           <p>${esc(g.description)}</p><div class="row by"><b style="--tone:${g.cover*59+12}">${esc(g.author[0].toUpperCase())}</b>${esc(g.author)}<div class="spacer"></div>${date(g.published)}</div>
-         </div>
-       </a>${buttons(g)}</article>`).join("") ||
+           <p>${esc(g.description)}</p></div>
+       </a><div class="row by">
+         <a class="row creatorLink" href="/profile/${g.owner}"><b style="--tone:${g.cover*59+12}">${esc(Array.from(g.author)[0]?.toUpperCase())}</b><span>${esc(g.author)}</span></a>
+         <time>${date(g.published)}</time><div class="spacer"></div>
+         <a class="row detailLink" href="/game/${g.id}">详情${icon("right")}</a>
+       </div>${buttons(g)}</article>`).join("") ||
        `<div class="emptyFeed">${tab === "saved" && !count ? "还没有收藏，点击游戏卡片上的「收藏」即可保存。" : "没有匹配的游戏，试试其他关键词。"}</div>`;
   }
   function sync() {
@@ -222,14 +230,35 @@ async function home() {
     }
   };
 
+  const openDiscussion = bindDiscussion(modal,loginLink,refresh,(gid,count)=>{
+    const local = games.find(game => game.id === gid);
+    if (local && local.comments !== count) {
+      local.comments = count;
+      render();
+    }
+  });
+  sync();
+  const target = location.hash.slice(1);
+  if (target === "saved") switchView("saved");
+  const selected = games.find(g => g.id === target || "comments-"+g.id === target);
+  if (selected) {
+    document.querySelector(`[data-game="${selected.id}"]`).scrollIntoView({block:"center"});
+    if (target.startsWith("comments-")) openDiscussion(selected);
+  }
+  if (target) history.replaceState(null,"","/");
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) location.reload();
+  });
+}
+function bindDiscussion(modal, loginLink, refresh = () => {}, setCount = () => {}) {
   let session = 0;
-  $(".close").onclick = () => modal.close();
-  modal.onclose = () => { session++; };
-  function openDiscussion(g) {
+  if (modal) $(".close").onclick = () => modal.close();
+  if (modal) modal.onclose = () => { session++; };
+  return function openDiscussion(g) {
     const current = ++session, path = "games/"+g.id+"/comments";
-    const valid = () => modal.open && current === session;
+    const valid = () => (!modal || modal.open) && current === session;
     const messages = $("#messages"), more = $("#more");
-    $("#discussionTitle").textContent = g.title;
+    if (modal) $("#discussionTitle").textContent = g.title;
     $("#commentCount").textContent = "正在读取评论…";
     messages.innerHTML = "";
     more.hidden = true;
@@ -237,7 +266,7 @@ async function home() {
       ? `<form id="commentForm"><textarea placeholder="分享你的游玩感受…" maxlength="500" required aria-label="评论内容"></textarea>
         <div class="row"><span>0 / 500</span><button class="small primary">发表评论</button></div><p role="alert"></p></form>`
       : `<a class="btn primary small" href="${loginLink("comments-"+g.id)}">登录后发表评论</a>`;
-    modal.showModal();
+    modal?.showModal();
     const form = $("#commentForm");
     let cursor = null, loading = 0;
     async function read(append=false) {
@@ -253,18 +282,14 @@ async function home() {
         }
         for (const c of data.items) {
           messages.insertAdjacentHTML("beforeend", `<article class="comment">
-            <div class="row"><strong>${esc(c.author)}</strong>${c.mine ? "<small>我</small>" : ""}
+            <div class="row"><strong><a href="/profile/${c.owner}">${esc(c.author)}</a></strong>${c.mine ? "<small>我</small>" : ""}
               <time>${new Date(c.created).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}</time>
               ${c.mine ? `<button data-remove="${c.id}">删除</button>` : ""}</div><p>${esc(c.body)}</p></article>`);
         }
         if (!data.count) messages.innerHTML = '<p class="noComments">还没有评论，来聊聊这款游戏吧。</p>';
         cursor = data.next;
         more.hidden = !cursor;
-        const local = games.find(game => game.id === g.id);
-        if (local && local.comments !== data.count) {
-          local.comments = data.count;
-          render();
-        }
+        setCount(g.id, data.count);
       } catch (error) {
         if (!valid() || request !== loading) return;
         $("#commentCount").textContent = error.message;
@@ -310,31 +335,19 @@ async function home() {
       };
     }
     read();
-  }
-  sync();
-  const target = location.hash.slice(1);
-  if (target === "saved") switchView("saved");
-  const selected = games.find(g => g.id === target || "comments-"+g.id === target);
-  if (selected) {
-    document.querySelector(`[data-game="${selected.id}"]`).scrollIntoView({block:"center"});
-    if (target.startsWith("comments-")) openDiscussion(selected);
-  }
-  if (target) history.replaceState(null,"","/");
-  window.addEventListener("pageshow", event => {
-    if (event.persisted) location.reload();
-  });
+  };
 }
 function login() {
   const reg = route === "register";
   const requestPath = new URLSearchParams(location.search).get("back");
-  const returnTo = /^\/(studio|play)(\/[a-f0-9-]{36})?$/.test(requestPath) ? requestPath : "";
+  const returnTo = /^\/(?:(?:studio|play|game)(?:\/[a-f0-9-]{36})?|profile\/(?:[a-f0-9-]{36}|seed-[a-zA-Z0-9]+))$/.test(requestPath) ? requestPath : "";
   const back = new URLSearchParams(location.search).get("home");
   const target = /^(saved|(?:comments-)?[a-f0-9-]{36})$/.test(back) ? back : "";
   main.innerHTML = `<div class="panel auth"><div class="banner">${art({ cover: 2 })}</div><form>
  <h2>${reg ? "注册创作者账号" : "欢迎回来"}</h2><p>${target ? "登录后即可点赞、收藏游戏和发表评论。" : "登录后就可以创作、预览和发布游戏。"}</p>
  <label>邮箱<input required type="email" name="email" placeholder="you@example.com"></label>
  <label>密码<input type="password" required minlength="8" maxlength="128" name="password" placeholder="至少 8 位"></label>
- <button class="primary">${reg ? (target ? "注册并返回首页" : "注册并开始创作") : "登录"} ${icon("arrow")}</button>
+ <button class="primary">${reg ? (target ? "注册并返回首页" : returnTo ? "注册并返回" : "注册并开始创作") : "登录"} ${icon("arrow")}</button>
  <a href="/${reg ? "login" : "register"}${target ? "?home="+target : returnTo ? "?back="+encodeURIComponent(returnTo) : ""}">${reg ? "已有账号？登录" : "没有账号？立即注册"}</a></form></div>`;
   $("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -778,17 +791,7 @@ async function mount(id, box, loaded) {
     finish(false);
   }
 }
-async function play() {
-  const g = await api("games/" + id);
-  main.innerHTML = `<div class="play"><a href="/" class="back">${icon("left")}返回首页</a>
- <div class="stage"></div><div class="row"><h2>${esc(g.title)}</h2><div class="spacer"></div>
- <button class="outline" id="restart">重新开始</button><button class="outline" id="full">${icon("expand")} 全屏</button></div>
- <p>${esc(g.author)} · ${esc(g.tags)} · ${g.plays} 次游玩</p><p>${esc(g.description)}</p>
- <div class="row release">${g.remixable ? '<button class="primary small" id="remixGame">Remix 此游戏</button>' : ""}
- ${g.owner===me.user?.id ? `<a class="studioLink" href="/studio/${g.id}">管理版本</a>` : ""}
- ${g.origin ? `<span>Remix 自 ${esc(g.origin.author)} 的 ${g.origin.id ? `<a class="studioLink" href="/play/${g.origin.id}">${esc(g.origin.title)}</a>` : esc(g.origin.title)}</span>` : ""}</div>
- <a class="source" href="${esc(me.origin + "/" + g.manifest)}" target="_blank" rel="noreferrer">查看远端游戏清单 ↗</a></div>`;
-  const box = $(".stage");
+function bindRemix(g) {
   if ($("#remixGame")) $("#remixGame").onclick = async e=>{
     if (!me.user) {location.href="/login?back="+encodeURIComponent(url);return;}
     const b=e.currentTarget;
@@ -798,6 +801,19 @@ async function play() {
       location.href="/studio/"+copy.id;
     } catch(error){warn(error);b.disabled=false;}
   };
+}
+async function play() {
+  const g = await api("games/" + id);
+  main.innerHTML = `<div class="play"><a href="/" class="back">${icon("left")}返回首页</a>
+ <div class="stage"></div><div class="row"><h2>${esc(g.title)}</h2><div class="spacer"></div>
+ <button class="outline" id="restart">重新开始</button><button class="outline" id="full">${icon("expand")} 全屏</button></div>
+ <p><a class="creatorLink" href="/profile/${g.owner}">${esc(g.author)}</a> · ${esc(g.tags)} · ${g.plays} 次游玩</p><p>${esc(g.description)}</p>
+ <div class="row release">${g.published ? `<a class="btn outline small" href="/game/${g.id}">游戏详情与评论</a>` : ""}${g.remixable ? '<button class="primary small" id="remixGame">Remix 此游戏</button>' : ""}
+ ${g.owner===me.user?.id ? `<a class="studioLink" href="/studio/${g.id}">管理版本</a>` : ""}
+ ${g.origin ? `<span>Remix 自 ${esc(g.origin.author)} 的 ${g.origin.id ? `<a class="studioLink" href="/play/${g.origin.id}">${esc(g.origin.title)}</a>` : esc(g.origin.title)}</span>` : ""}</div>
+ <a class="source" href="${esc(me.origin + "/" + g.manifest)}" target="_blank" rel="noreferrer">查看远端游戏清单 ↗</a></div>`;
+  const box = $(".stage");
+  bindRemix(g);
   $("#restart").onclick = () => mount(id, box);
   $("#full").onclick = () => box.requestFullscreen().catch(warn);
   mount(id, box, () => api("games/" + id + "/play", {}).catch(warn));

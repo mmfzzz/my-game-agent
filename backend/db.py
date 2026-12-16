@@ -8,6 +8,13 @@ from . import config
 SCHEMA = """
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE, name TEXT, password TEXT);
+CREATE TABLE IF NOT EXISTS profiles(
+    owner TEXT PRIMARY KEY REFERENCES users, bio TEXT NOT NULL,
+    avatar INTEGER NOT NULL CHECK(avatar BETWEEN 0 AND 5));
+CREATE TABLE IF NOT EXISTS follows(
+    follower TEXT NOT NULL REFERENCES users, creator TEXT NOT NULL REFERENCES users, created INTEGER NOT NULL,
+    PRIMARY KEY(follower,creator), CHECK(follower<>creator));
+CREATE INDEX IF NOT EXISTS fans_by_creator ON follows(creator,created DESC);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, expires INTEGER);
 CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, key TEXT, size INTEGER);
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, prompt TEXT, asset TEXT REFERENCES assets, mode TEXT, state TEXT, step TEXT, error TEXT, created INTEGER);
