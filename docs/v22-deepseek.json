@@ -1,0 +1,557 @@
+[
+  {
+    "id": "84270b52-6dde-4aad-83e4-4b46e3521a9e",
+    "prompt": "《极光接力》企鹅接住冰晶，40秒接住8颗，3条命，每6秒触发2秒护盾。",
+    "mode": "model",
+    "state": "succeeded",
+    "error": null,
+    "usage": [
+      {
+        "role": "Planner",
+        "model": "deepseek-flash",
+        "incoming": 466,
+        "outgoing": 142,
+        "usd": 0.0003102
+      },
+      {
+        "role": "Balance",
+        "model": "deepseek-flash",
+        "incoming": 398,
+        "outgoing": 42,
+        "usd": 0.00016979999999999998
+      },
+      {
+        "role": "Coder",
+        "model": "deepseek-flash",
+        "incoming": 558,
+        "outgoing": 52,
+        "usd": 0.000192168
+      }
+    ],
+    "evaluation": {
+      "explicit": {
+        "title": "极光接力",
+        "rule": "catch",
+        "seconds": 40,
+        "target": 8,
+        "lives": 3
+      },
+      "effects": [
+        {
+          "name": "护盾",
+          "op": "shield",
+          "enabled": true,
+          "every": 6,
+          "event": "second",
+          "value": 2
+        }
+      ],
+      "fields": {
+        "rule": "catch",
+        "title": "极光接力",
+        "seconds": 40,
+        "stages": 1,
+        "lives": 3,
+        "target": 8
+      },
+      "adjustments": [],
+      "attempts": [
+        {
+          "number": 1,
+          "category": "pass",
+          "report": "Chromium · catch · 启动、移动、时钟及绘制正常 · 0.41s · 主动策略 2/2 通关 · 可通关",
+          "checks": [
+            {
+              "label": "玩法",
+              "expected": "接物",
+              "actual": "接物",
+              "passed": true
+            },
+            {
+              "label": "游戏名称",
+              "expected": "极光接力",
+              "actual": "极光接力",
+              "passed": true
+            },
+            {
+              "label": "时限（秒）",
+              "expected": "40",
+              "actual": "40",
+              "passed": true
+            },
+            {
+              "label": "阶段数",
+              "expected": "1",
+              "actual": "1",
+              "passed": true
+            },
+            {
+              "label": "初始生命",
+              "expected": "3",
+              "actual": "3",
+              "passed": true
+            },
+            {
+              "label": "目标数量",
+              "expected": "8",
+              "actual": "8",
+              "passed": true
+            },
+            {
+              "label": "护盾",
+              "expected": "每 6 秒持续 2 秒",
+              "passed": true,
+              "actual": "每 6 秒持续 2 秒"
+            }
+          ],
+          "metrics": {
+            "runs": [
+              {
+                "policy": "idle",
+                "win": false,
+                "seconds": 40.02,
+                "points": 3,
+                "lives": 3,
+                "inputs": 0,
+                "outcome": "再试一次"
+              },
+              {
+                "policy": "normal",
+                "win": true,
+                "seconds": 9.22,
+                "points": 8,
+                "lives": 3,
+                "inputs": 51,
+                "outcome": "挑战成功！"
+              },
+              {
+                "policy": "expert",
+                "win": true,
+                "seconds": 9.18,
+                "points": 8,
+                "lives": 3,
+                "inputs": 131,
+                "outcome": "挑战成功！"
+              }
+            ],
+            "wins": 2,
+            "difficulty": "可通关",
+            "restart": true
+          },
+          "action": ""
+        }
+      ],
+      "status": "passed"
+    },
+    "replay": {
+      "runs": [
+        {
+          "policy": "idle",
+          "win": false,
+          "seconds": 40.02,
+          "points": 3,
+          "lives": 3,
+          "inputs": 0,
+          "outcome": "再试一次"
+        },
+        {
+          "policy": "normal",
+          "win": true,
+          "seconds": 9.22,
+          "points": 8,
+          "lives": 3,
+          "inputs": 51,
+          "outcome": "挑战成功！"
+        },
+        {
+          "policy": "expert",
+          "win": true,
+          "seconds": 9.18,
+          "points": 8,
+          "lives": 3,
+          "inputs": 131,
+          "outcome": "挑战成功！"
+        }
+      ],
+      "wins": 2,
+      "difficulty": "可通关",
+      "effects": [
+        {
+          "name": "护盾",
+          "op": "shield",
+          "enabled": true,
+          "every": 6,
+          "event": "second",
+          "value": 2,
+          "expected": 8,
+          "observed": 8
+        }
+      ],
+      "restart": true
+    }
+  },
+  {
+    "id": "0ea80cd4-e70d-41bd-adfd-1b349f714df8",
+    "prompt": "《晨曦农场》经营农场，收割小麦磨粉，交付订单赚取金币升级设备。60秒内完成6单，分2个阶段。",
+    "mode": "model",
+    "state": "succeeded",
+    "error": null,
+    "usage": [
+      {
+        "role": "Planner",
+        "model": "deepseek-flash",
+        "incoming": 466,
+        "outgoing": 134,
+        "usd": 0.00022533599999999997
+      },
+      {
+        "role": "Balance",
+        "model": "deepseek-flash",
+        "incoming": 396,
+        "outgoing": 42,
+        "usd": 0.00013156799999999998
+      },
+      {
+        "role": "Pacing",
+        "model": "deepseek-flash",
+        "incoming": 263,
+        "outgoing": 33,
+        "usd": 0.0001185
+      },
+      {
+        "role": "Economy",
+        "model": "deepseek-flash",
+        "incoming": 486,
+        "outgoing": 103,
+        "usd": 0.0002694
+      }
+    ],
+    "evaluation": {
+      "explicit": {
+        "title": "晨曦农场",
+        "rule": "workshop",
+        "stages": 2,
+        "seconds": 60,
+        "target": 6,
+        "upgrade": true
+      },
+      "effects": [],
+      "fields": {
+        "rule": "workshop",
+        "title": "晨曦农场",
+        "seconds": 60,
+        "stages": 2,
+        "target": 6,
+        "upgrade": true
+      },
+      "adjustments": [],
+      "attempts": [
+        {
+          "number": 1,
+          "category": "pass",
+          "report": "Chromium · workshop · 生产操作、库存变化与时钟正常 · 主动策略 2/2 通关 · 可通关",
+          "checks": [
+            {
+              "label": "玩法",
+              "expected": "模拟经营",
+              "actual": "模拟经营",
+              "passed": true
+            },
+            {
+              "label": "游戏名称",
+              "expected": "晨曦农场",
+              "actual": "晨曦农场",
+              "passed": true
+            },
+            {
+              "label": "时限（秒）",
+              "expected": "60",
+              "actual": "60",
+              "passed": true
+            },
+            {
+              "label": "阶段数",
+              "expected": "2",
+              "actual": "2",
+              "passed": true
+            },
+            {
+              "label": "目标数量",
+              "expected": "6",
+              "actual": "6",
+              "passed": true
+            },
+            {
+              "label": "设备升级",
+              "expected": "是",
+              "actual": "是",
+              "passed": true
+            }
+          ],
+          "metrics": {
+            "runs": [
+              {
+                "policy": "idle",
+                "win": false,
+                "seconds": 60,
+                "points": 0,
+                "lives": null,
+                "inputs": 0,
+                "outcome": "打烊啦"
+              },
+              {
+                "policy": "normal",
+                "win": true,
+                "seconds": 15.2,
+                "points": 6,
+                "lives": null,
+                "inputs": 20,
+                "outcome": "营业目标达成"
+              },
+              {
+                "policy": "expert",
+                "win": true,
+                "seconds": 5.7,
+                "points": 6,
+                "lives": null,
+                "inputs": 20,
+                "outcome": "营业目标达成"
+              }
+            ],
+            "wins": 2,
+            "difficulty": "可通关",
+            "restart": true
+          },
+          "action": ""
+        }
+      ],
+      "status": "passed"
+    },
+    "replay": {
+      "runs": [
+        {
+          "policy": "idle",
+          "win": false,
+          "seconds": 60,
+          "points": 0,
+          "lives": null,
+          "inputs": 0,
+          "outcome": "打烊啦"
+        },
+        {
+          "policy": "normal",
+          "win": true,
+          "seconds": 15.2,
+          "points": 6,
+          "lives": null,
+          "inputs": 20,
+          "outcome": "营业目标达成"
+        },
+        {
+          "policy": "expert",
+          "win": true,
+          "seconds": 5.7,
+          "points": 6,
+          "lives": null,
+          "inputs": 20,
+          "outcome": "营业目标达成"
+        }
+      ],
+      "wins": 2,
+      "difficulty": "可通关",
+      "effects": [],
+      "restart": true
+    }
+  },
+  {
+    "id": "8dae0a51-df1f-4973-84f7-290b519bf352",
+    "prompt": "《星桥》太空打砖块，60秒达到6分，4条命，反弹3次获得2秒护盾。",
+    "mode": "model",
+    "state": "succeeded",
+    "error": null,
+    "usage": [
+      {
+        "role": "Planner",
+        "model": "deepseek-flash",
+        "incoming": 462,
+        "outgoing": 229,
+        "usd": 0.000338136
+      },
+      {
+        "role": "Balance",
+        "model": "deepseek-flash",
+        "incoming": 394,
+        "outgoing": 42,
+        "usd": 0.000130968
+      },
+      {
+        "role": "Coder",
+        "model": "deepseek-flash",
+        "incoming": 598,
+        "outgoing": 75,
+        "usd": 0.000194136
+      }
+    ],
+    "evaluation": {
+      "explicit": {
+        "title": "星桥",
+        "rule": "breakout",
+        "seconds": 60,
+        "target": 6,
+        "lives": 4
+      },
+      "effects": [
+        {
+          "name": "护盾",
+          "op": "shield",
+          "enabled": true,
+          "every": 3,
+          "event": "bounce",
+          "value": 2
+        }
+      ],
+      "fields": {
+        "rule": "breakout",
+        "title": "星桥",
+        "seconds": 60,
+        "stages": 1,
+        "lives": 4,
+        "target": 6
+      },
+      "adjustments": [],
+      "attempts": [
+        {
+          "number": 1,
+          "category": "pass",
+          "report": "Chromium · breakout · 启动、移动、时钟及绘制正常 · 0.36s · 主动策略 2/2 通关 · 无需操作也能获胜",
+          "checks": [
+            {
+              "label": "玩法",
+              "expected": "打砖块",
+              "actual": "打砖块",
+              "passed": true
+            },
+            {
+              "label": "游戏名称",
+              "expected": "星桥",
+              "actual": "星桥",
+              "passed": true
+            },
+            {
+              "label": "时限（秒）",
+              "expected": "60",
+              "actual": "60",
+              "passed": true
+            },
+            {
+              "label": "阶段数",
+              "expected": "1",
+              "actual": "1",
+              "passed": true
+            },
+            {
+              "label": "初始生命",
+              "expected": "4",
+              "actual": "4",
+              "passed": true
+            },
+            {
+              "label": "目标数量",
+              "expected": "6",
+              "actual": "6",
+              "passed": true
+            },
+            {
+              "label": "护盾",
+              "expected": "反弹 3 次持续 2 秒",
+              "passed": true,
+              "actual": "反弹 3 次持续 2 秒"
+            }
+          ],
+          "metrics": {
+            "runs": [
+              {
+                "policy": "idle",
+                "win": true,
+                "seconds": 3.93,
+                "points": 6,
+                "lives": 2,
+                "inputs": 0,
+                "outcome": "挑战成功！"
+              },
+              {
+                "policy": "normal",
+                "win": true,
+                "seconds": 4.55,
+                "points": 6,
+                "lives": 4,
+                "inputs": 37,
+                "outcome": "挑战成功！"
+              },
+              {
+                "policy": "expert",
+                "win": true,
+                "seconds": 5.1,
+                "points": 6,
+                "lives": 4,
+                "inputs": 103,
+                "outcome": "挑战成功！"
+              }
+            ],
+            "wins": 2,
+            "difficulty": "无需操作也能获胜",
+            "restart": true
+          },
+          "action": ""
+        }
+      ],
+      "status": "passed"
+    },
+    "replay": {
+      "runs": [
+        {
+          "policy": "idle",
+          "win": true,
+          "seconds": 3.93,
+          "points": 6,
+          "lives": 2,
+          "inputs": 0,
+          "outcome": "挑战成功！"
+        },
+        {
+          "policy": "normal",
+          "win": true,
+          "seconds": 4.55,
+          "points": 6,
+          "lives": 4,
+          "inputs": 37,
+          "outcome": "挑战成功！"
+        },
+        {
+          "policy": "expert",
+          "win": true,
+          "seconds": 5.1,
+          "points": 6,
+          "lives": 4,
+          "inputs": 103,
+          "outcome": "挑战成功！"
+        }
+      ],
+      "wins": 2,
+      "difficulty": "无需操作也能获胜",
+      "effects": [
+        {
+          "name": "护盾",
+          "op": "shield",
+          "enabled": true,
+          "every": 3,
+          "event": "bounce",
+          "value": 2,
+          "expected": 2,
+          "observed": 2
+        }
+      ],
+      "restart": true
+    }
+  }
+]

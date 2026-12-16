@@ -9,7 +9,10 @@ from playwright.sync_api import sync_playwright
 
 
 def probe(files):
+    files = dict(files)
+    requirements = json.loads(files.pop('expected.json', b'[]'))
     errors = []
+    metrics = {}
     origin, shell = "http://bundle.test/", "http://preview.test/"
     csp = ("default-src 'none'; script-src 'self'; img-src 'self' data:; media-src 'self'; "
            "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
@@ -55,7 +58,7 @@ def probe(files):
                 page.keyboard.down("ArrowRight")
                 page.keyboard.press("Space")
                 for _ in range(48):
-                    if errors or frame.evaluate("typeof t==='number' && t>0.36"):
+                    if errors or frame.evaluate("typeof t==='number' && (t>0.36 || (!playing && t>0))"):
                         break
                     page.wait_for_timeout(45)
                 else:
@@ -64,7 +67,8 @@ def probe(files):
                 state = frame.evaluate("""() => [playing, t, x, y, hp, score, rule, counts.start,
                   document.querySelector('section').hidden, typeof respond]""")
                 running, elapsed, x, y, hp, score, rule, started, hidden, logic = state
-                if not (running and hidden and started == 1 and logic == "function" and
+                early_win = frame.evaluate("!playing && scored && score>=level.target && t>0")
+                if not (((running and hidden) or early_win) and started == 1 and logic == "function" and
                         0 <= x <= 720 and 0 <= y <= 405 and hp > 0 and score >= 0):
                     errors.append("启动、数值或画面异常")
                 if (rule == "jump" and y >= 329) or (rule != "jump" and x <= 360):
@@ -73,11 +77,18 @@ def probe(files):
                 if page.title() == "fail":
                     errors.append("游戏循环异常")
                 report = f"Chromium · {rule} · 启动、移动、时钟及绘制正常 · {elapsed:.2f}s"
+            if not errors:
+                script = Path(__file__).with_name("playtest.js").read_text(encoding="utf-8")
+                metrics = frame.evaluate(script, requirements)
+                errors.extend(metrics.pop("errors"))
+                if not metrics["wins"]:
+                    errors.append("自动试玩未通关，请降低操作难度，保留用户的目标、时限和生命")
+                report += f" · 主动策略 {metrics['wins']}/2 通关 · {metrics['difficulty']}"
         except Exception as exc:
             errors.append(str(exc).splitlines()[0][:140])
         finally:
             browser.close()
-    return dict(ok=not errors, report=" / ".join(errors[:3]) if errors else report)
+    return dict(ok=not errors, report=" / ".join(errors[:3]) if errors else report, metrics=metrics)
 
 
 def main():
@@ -94,7 +105,7 @@ def main():
                 tmp = folder / "result.tmp"
                 tmp.write_text(json.dumps(result))
                 tmp.replace(folder / "result.json")
-                print(folder.name, result, flush=True)
+                print(folder.name, result["report"], flush=True)
             except OSError:
                 continue
         time.sleep(.15)
