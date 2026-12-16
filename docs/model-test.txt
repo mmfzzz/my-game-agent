@@ -1,0 +1,20 @@
+test_accounts (test_backend.BackendTest.test_accounts) ... ok
+[worker] 085a7392-5355-4bf0-86f6-c87357062dce Reviewer seconds Input should be greater than or equal to 10，target Input should be less than or equal to 30
+[worker] 085a7392-5355-4bf0-86f6-c87357062dce Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10，target Input should be less than or equal to 30
+test_creation_and_storage (test_backend.BackendTest.test_creation_and_storage) ... ok
+test_legacy_password_and_session (test_backend.BackendTest.test_legacy_password_and_session) ... ok
+[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Planner 调用模型规划玩法
+test_model_repair_and_failure (test_backend.BackendTest.test_model_repair_and_failure) ... 127.0.0.1 - - [15/Dec/2026 20:36:37] "POST /v1/responses HTTP/1.1" 200 -
+[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Balance 复核玩法与创意的一致性，调整难度和目标
+[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Reviewer seconds Input should be greater than or equal to 10
+[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10
+[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Planner 调用模型规划玩法
+[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Balance 复核玩法与创意的一致性，调整难度和目标
+[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Reviewer seconds Input should be greater than or equal to 10
+[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10
+[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Reviewer seconds Input should be greater than or equal to 10
+ERROR:root:Task 59132305-1e7d-42b1-ba23-f09d77382bf3 failed: PlanError
+ok
+test_restart (test_backend.BackendTest.test_restart) ... ok
+Ran 5 tests in 7.239s
+OK

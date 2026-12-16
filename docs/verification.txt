@@ -1,0 +1,41 @@
+{
+  "id": "f211e7ab-1d2e-47ad-b9a3-736bbd0144b3",
+  "title": "熔金小队",
+  "creator": "demo4fa883",
+  "plays": 1,
+  "published_utc": "2026-12-15 12:36:54",
+  "mode": "local",
+  "state": "succeeded",
+  "step": "可以预览",
+  "asset": "fe8ba101-845e-4068-8fbf-7f4c62d85884",
+  "manifest": "games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/manifest.json",
+  "spec": "{\"title\":\"熔金小队\",\"scene\":0,\"rule\":\"jump\",\"seconds\":20,\"target\":8,\"lives\":3,\"speed\":1.0,\"wave\":false,\"color\":\"橙\"}"
+}
+
+[api] GET /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
+[api] GET /api/tasks
+[api] POST /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/publish
+[api] GET /api/me
+[api] GET /api/games
+[api] POST /api/logout
+[api] GET /api/me
+[api] GET /api/games
+[web] GET /play/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
+[api] GET /api/me
+[api] GET /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
+[api] GET /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
+[api] POST /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/play
+
+[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Asset 已读取 1053 字节 · 玩家角色
+[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Planner 本地规则规划 · 解析主题、目标与难度
+[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Designer 跳跃,枫谷 · 避开障碍，坚持 20 秒 · 3 条命
+[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Builder 编译 60 个关卡事件，打包 4 个文件
+[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Reviewer 规则与事件范围通过，已回读全部游戏文件
+[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Publisher 已保存 games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/manifest.json
+
+[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/level.js 4007
+[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/game.js 8542
+[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/actor.png 1053
+[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/game.js 8542
+[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/level.js 4007
+[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/actor.png 1053
