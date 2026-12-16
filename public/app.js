@@ -9,6 +9,10 @@ const esc = (x) =>
       ],
   );
 const shapes = {
+  heart: "M20.8 4.9a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 1 0-7.8 7.8L12 21.2l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z",
+  save: "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z",
+  chat: "M21 11.5a9 8.5 0 0 1-9 8.5 10 10 0 0 1-4-.9L3 21l1.3-4.9A8.5 8.5 0 0 1 3 11.5a9 8.5 0 0 1 18 0ZM8 12h.1m3.9 0h.1m3.9 0h.1",
+  close: "M6 6l12 12M6 18 18 6",
   search: "M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
   plus: "M12 4v16M4 12h16",
   play: "M6 4L20 12 6 20Z",
@@ -80,85 +84,256 @@ async function boot() {
   else await home();
 }
 async function home() {
-  const games = await api("games");
-  const features = games.filter((g) => g.owner.startsWith("seed-")).slice(0, 3);
+  let games = await api("games");
+  let features = [], i = 0, filter = "全部", tab = "all", revision = 0;
+  const pending = new Set();
   main.innerHTML = `<section id="hero"></section>
- <div class="row browse"><h2>探索游戏</h2><div class="spacer"></div><label class="search">${icon("search")}<input type="search" placeholder="搜索游戏、作者或标签" aria-label="搜索游戏"></label></div>
- <div class="row filters"><div id="tags"></div><select aria-label="排序"><option>最新发布</option><option>热门优先</option></select></div>
- <div class="grid"></div>`;
-  let i = 0,
-    filter = "全部";
+    <div class="row browse">
+      <div class="views" role="group" aria-label="浏览方式">
+        <button data-view="all">探索游戏</button>
+        <button data-view="picks">${icon("spark")}为你推荐</button>
+        <button data-view="saved">${icon("save")}我的收藏<span id="savedCount"></span></button>
+      </div>
+      <label class="search">${icon("search")}<input type="search" placeholder="搜索游戏、作者或标签" aria-label="搜索游戏"></label>
+    </div>
+    <div class="row filters"><div id="tags"></div>
+      <select aria-label="排序"><option>最新发布</option><option>热门优先</option><option>最多点赞</option></select>
+    </div>
+    <p id="why" hidden></p><div class="grid"></div>
+    <dialog id="discussion" aria-labelledby="discussionTitle">
+      <div class="row discussionHead"><div><h3 id="discussionTitle"></h3><p id="commentCount"></p></div>
+        <button class="close" aria-label="关闭评论">${icon("close")}</button></div>
+      <div class="thread"><div id="messages"></div><button id="more" hidden>加载更多</button></div>
+      <div id="composer"></div>
+    </dialog>`;
+  const modal = $("#discussion");
+  const loginLink = (target) => "/login?home=" + encodeURIComponent(target);
   function feature() {
     const g = features[i];
-    if (!g) {
-      $("#hero").hidden = true;
+    $("#hero").hidden = !g;
+    if (!g) return;
+    $("#hero").innerHTML =
+      `${art(g)}<div class="shade"></div><div class="promo"><b>${icon("spark")} ${me.user ? "为你推荐" : "精选游戏"} · ${esc(g.reason)}</b><h1>${esc(g.title)}</h1><p>${esc(g.description)}</p><a class="btn primary" href="/play/${g.id}">立即游玩</a></div>
+       <div class="controls">${features.map((g, j) => `<button aria-label="精选 ${j+1}" data-i="${j}" class="dot ${i === j ? "on" : ""}"></button>`).join("")}
+       <button aria-label="上一个" class="round" data-i="${(i+features.length-1)%features.length}">${icon("left")}</button>
+       <button aria-label="下一个" class="round" data-i="${(i+1)%features.length}">${icon("right")}</button></div>`;
+  }
+  $("#hero").onclick = e => {
+    const b = e.target.closest("[data-i]");
+    if (b) { i = Number(b.dataset.i); feature(); }
+  };
+
+  function buttons(g) {
+    const liked = g.liked ? "取消点赞" : "点赞", saved = g.saved ? "取消收藏" : "收藏";
+    return `<div class="actions">
+      <button data-action="like" aria-label="${liked}" title="${liked}" aria-pressed="${g.liked}" ${pending.has(g.id+"like") ? "disabled" : ""}>${icon("heart")}${g.likes || "点赞"}</button>
+      <button data-action="comments" aria-label="评论" title="评论">${icon("chat")}${g.comments || "评论"}</button>
+      <button data-action="save" aria-label="${saved}" title="${saved}" aria-pressed="${g.saved}" ${pending.has(g.id+"save") ? "disabled" : ""}>${icon("save")}${g.saved ? "已收藏" : "收藏"}</button>
+    </div>`;
+  }
+
+  function render() {
+    const count = games.filter(g => g.saved).length;
+    $("#savedCount").textContent = count || "";
+    $(".views").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === tab));
+    $("select").hidden = tab === "picks";
+    $("#why").hidden = tab !== "picks";
+    $("#why").textContent = me.user
+      ? "根据你的点赞、收藏、评论和游玩记录推荐，互动较少时优先展示社区热门游戏。"
+      : "先看看社区热门游戏。登录后，你的互动会影响推荐顺序。";
+    $("#tags").innerHTML = ["全部","跳跃","闪避","收集","接物","打砖块","贪吃蛇","自由挑战"]
+      .map(tag => `<button class="chip ${tag === filter ? "chosen" : ""}">${tag}</button>`).join("");
+    const term = $(".search input").value.trim().toLowerCase();
+    const results = games.filter(g => (tab !== "saved" || g.saved) &&
+      (filter === "全部" || g.tags.startsWith(filter)) &&
+      [g.title, g.author, g.tags, g.description].join(" ").toLowerCase().includes(term));
+    if (tab === "picks") results.sort((a,b) => a.rank - b.rank);
+    else if ($("select").selectedIndex === 1) results.sort((a,b) => b.plays - a.plays);
+    else if ($("select").selectedIndex === 2) results.sort((a,b) => b.likes - a.likes);
+    $(".grid").innerHTML = results.map(g =>
+      `<article class="tile" data-game="${g.id}">
+       <a class="card" href="/play/${g.id}">
+         <div class="thumb">${art(g)}<span>${icon("play")} ${g.plays}</span>${tab === "picks" ? `<b class="reason">${esc(g.reason)}</b>` : ""}</div>
+         <div class="info"><div class="row"><h3>${esc(g.title)}</h3><div class="spacer"></div>${g.tags.split(",").map(tag=>`<small>${esc(tag)}</small>`).join("")}</div>
+           <p>${esc(g.description)}</p><div class="row by"><b style="--tone:${g.cover*59+12}">${esc(g.author[0].toUpperCase())}</b>${esc(g.author)}<div class="spacer"></div>${date(g.published)}</div>
+         </div>
+       </a>${buttons(g)}</article>`).join("") ||
+       `<div class="emptyFeed">${tab === "saved" && !count ? "还没有收藏，点击游戏卡片上的「收藏」即可保存。" : "没有匹配的游戏，试试其他关键词。"}</div>`;
+  }
+  function sync() {
+    features = [...games].sort((a,b) => a.rank-b.rank).slice(0,3);
+    i = 0;
+    feature();
+    render();
+  }
+  async function refresh() {
+    const sequence = ++revision;
+    const fresh = await api("games");
+    if (sequence === revision) { games = fresh; sync(); }
+  }
+  function switchView(value) {
+    if (value === "saved" && !me.user) {
+      location.href = loginLink("saved");
       return;
     }
-    $("#hero").innerHTML =
-      `${art(g)}<div class="shade"></div><div class="promo"><b>${icon("spark")} 编辑精选</b><h1>${esc(g.title)}</h1><p>${esc(g.description)}</p><a class="btn primary" href="/play/${g.id}">${icon("play")}立即游玩</a></div>
-   <div class="controls">${features.map((g, j) => `<button aria-label="精选 ${j + 1}" data-i="${j}" class="dot ${i === j ? "on" : ""}"></button>`).join("")}<button aria-label="上一个" class="round" data-i="${(i + features.length - 1) % features.length}">${icon("left")}</button><button class="round" aria-label="下一个" data-i="${(i + 1) % features.length}">${icon("right")}</button></div>`;
-    document.querySelectorAll("[data-i]").forEach(
-      (b) =>
-        (b.onclick = () => {
-          i = +b.dataset.i;
-          feature();
-        }),
-    );
+    tab = value;
+    filter = "全部";
+    $(".search input").value = "";
+    render();
   }
-  function render() {
-    $("#tags").innerHTML = ["全部", "跳跃", "闪避", "收集", "接物", "打砖块", "贪吃蛇", "自由挑战"]
-      .map(
-        (tag) =>
-          `<button class="chip ${tag === filter ? "chosen" : ""}">${tag}</button>`,
-      )
-      .join("");
-    const term = $(".search input").value.trim().toLowerCase();
-    const results = games.filter(
-      (g) =>
-        (filter === "全部" || g.tags.startsWith(filter)) &&
-        [g.title, g.author, g.tags, g.description]
-          .join(" ")
-          .toLowerCase()
-          .includes(term),
-    );
-    if ($("select").selectedIndex) results.sort((a, b) => b.plays - a.plays);
-    $(".grid").innerHTML =
-      results
-        .map(
-          (g) => `<a class="card" href="/play/${g.id}">
-    <div class="thumb">${art(g)}<span>${icon("play")} ${g.plays}</span></div>
-    <div class="info"><div class="row"><h3>${esc(g.title)}</h3><div class="spacer"></div>${g.tags
-      .split(",")
-      .map((tag) => `<small>${esc(tag)}</small>`)
-      .join("")}</div>
-    <p>${esc(g.description)}</p><div class="row by"><b style="--tone:${g.cover * 59 + 12}">${esc(g.author[0].toUpperCase())}</b>${esc(g.author)}<div class="spacer"></div>${date(g.published)}</div></div></a>`,
-        )
-        .join("") || "<p>没有匹配的游戏，试试其他关键词。</p>";
-  }
-  feature();
-  render();
-  $("#tags").onclick = (e) => {
-    if (e.target.tagName === "BUTTON") {
-      filter = e.target.textContent;
-      render();
-    }
+  $(".views").onclick = e => {
+    const b = e.target.closest("[data-view]");
+    if (b) switchView(b.dataset.view);
+  };
+  $("#tags").onclick = e => {
+    if (e.target.tagName === "BUTTON") { filter = e.target.textContent; render(); }
   };
   $(".search input").oninput = render;
   $("select").onchange = render;
+  $(".grid").onclick = async e => {
+    const b = e.target.closest("[data-action]");
+    if (!b) return;
+    const gid = b.closest(".tile").dataset.game;
+    const kind = b.dataset.action;
+    const g = games.find(item => item.id === gid);
+    if (kind === "comments") return openDiscussion(g);
+    if (!me.user) { location.href = loginLink(gid); return; }
+    const key = gid+kind;
+    if (pending.has(key)) return;
+    pending.add(key);
+    b.disabled = true;
+    try {
+      const enabled = !(kind === "like" ? g.liked : g.saved);
+      const result = await api("games/"+gid+"/reaction", {kind, enabled});
+      g[kind === "like" ? "liked" : "saved"] = enabled;
+      g.likes = result.likes;
+      await refresh();
+    } catch (error) {
+      warn(error);
+    } finally {
+      pending.delete(key);
+      render();
+      document.querySelector(`[data-game="${gid}"] [data-action="${kind}"]`)?.focus({preventScroll:true});
+    }
+  };
+
+  let session = 0;
+  $(".close").onclick = () => modal.close();
+  modal.onclose = () => { session++; };
+  function openDiscussion(g) {
+    const current = ++session, path = "games/"+g.id+"/comments";
+    const valid = () => modal.open && current === session;
+    const messages = $("#messages"), more = $("#more");
+    $("#discussionTitle").textContent = g.title;
+    $("#commentCount").textContent = "正在读取评论…";
+    messages.innerHTML = "";
+    more.hidden = true;
+    $("#composer").innerHTML = me.user
+      ? `<form id="commentForm"><textarea placeholder="分享你的游玩感受…" maxlength="500" required aria-label="评论内容"></textarea>
+        <div class="row"><span>0 / 500</span><button class="small primary">发表评论</button></div><p role="alert"></p></form>`
+      : `<a class="btn primary small" href="${loginLink("comments-"+g.id)}">登录后发表评论</a>`;
+    modal.showModal();
+    const form = $("#commentForm");
+    let cursor = null, loading = 0;
+    async function read(append=false) {
+      const request = ++loading;
+      more.disabled = true;
+      try {
+        const data = await api(path + (append ? "?before="+cursor : ""));
+        if (!valid() || request !== loading) return;
+        $("#commentCount").textContent = data.count + " 条评论";
+        if (!append) {
+          messages.innerHTML = "";
+          $(".thread").scrollTop = 0;
+        }
+        for (const c of data.items) {
+          messages.insertAdjacentHTML("beforeend", `<article class="comment">
+            <div class="row"><strong>${esc(c.author)}</strong>${c.mine ? "<small>我</small>" : ""}
+              <time>${new Date(c.created).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}</time>
+              ${c.mine ? `<button data-remove="${c.id}">删除</button>` : ""}</div><p>${esc(c.body)}</p></article>`);
+        }
+        if (!data.count) messages.innerHTML = '<p class="noComments">还没有评论，来聊聊这款游戏吧。</p>';
+        cursor = data.next;
+        more.hidden = !cursor;
+        const local = games.find(game => game.id === g.id);
+        if (local && local.comments !== data.count) {
+          local.comments = data.count;
+          render();
+        }
+      } catch (error) {
+        if (!valid() || request !== loading) return;
+        $("#commentCount").textContent = error.message;
+        more.hidden = false;
+      } finally {
+        if (valid() && request === loading) {
+          more.disabled = false;
+          more.textContent = cursor ? "加载更多" : "重试";
+        }
+      }
+    }
+    more.onclick = () => read(!!cursor);
+    async function update(url, body, button) {
+      button.disabled = true;
+      try {
+        await api(url, body);
+        if (valid()) {
+          if (url === path) { form.reset(); form.querySelector("span").textContent = "0 / 500"; }
+          form.querySelector("p").textContent = "";
+          await read();
+        }
+        await refresh();
+      } catch (error) {
+        if (valid()) form.querySelector("p").textContent = error.message;
+        else warn(error);
+      } finally {
+        button.disabled = false;
+      }
+    }
+    messages.onclick = e => {
+      const b = e.target.closest("[data-remove]");
+      if (b && confirm("删除这条评论？")) update(path+"/"+b.dataset.remove+"/delete", {}, b);
+    };
+    if (form) {
+      const input = form.querySelector("textarea");
+      input.oninput = () => { form.querySelector("span").textContent = input.value.length + " / 500"; };
+      form.onsubmit = e => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) { form.querySelector("p").textContent = "请输入评论内容"; return; }
+        input.readOnly = true;
+        update(path, {text}, form.querySelector("button")).finally(() => { input.readOnly = false; });
+      };
+    }
+    read();
+  }
+  sync();
+  const target = location.hash.slice(1);
+  if (target === "saved") switchView("saved");
+  const selected = games.find(g => g.id === target || "comments-"+g.id === target);
+  if (selected) {
+    document.querySelector(`[data-game="${selected.id}"]`).scrollIntoView({block:"center"});
+    if (target.startsWith("comments-")) openDiscussion(selected);
+  }
+  if (target) history.replaceState(null,"","/");
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) location.reload();
+  });
 }
 function login() {
   const reg = route === "register";
+  const back = new URLSearchParams(location.search).get("home");
+  const target = /^(saved|(?:comments-)?[a-f0-9-]{36})$/.test(back) ? back : "";
   main.innerHTML = `<div class="panel auth"><div class="banner">${art({ cover: 2 })}</div><form>
- <h2>${reg ? "注册创作者账号" : "欢迎回来"}</h2><p>登录后就可以创作、预览和发布游戏。</p>
+ <h2>${reg ? "注册创作者账号" : "欢迎回来"}</h2><p>${target ? "登录后即可点赞、收藏游戏和发表评论。" : "登录后就可以创作、预览和发布游戏。"}</p>
  <label>邮箱<input required type="email" name="email" placeholder="you@example.com"></label>
  <label>密码<input type="password" required minlength="8" maxlength="128" name="password" placeholder="至少 8 位"></label>
- <button class="primary">${reg ? "注册并开始创作" : "登录"} ${icon("arrow")}</button>
- <a href="/${reg ? "login" : "register"}">${reg ? "已有账号？登录" : "没有账号？立即注册"}</a></form></div>`;
+ <button class="primary">${reg ? (target ? "注册并返回首页" : "注册并开始创作") : "登录"} ${icon("arrow")}</button>
+ <a href="/${reg ? "login" : "register"}${target ? "?home="+target : ""}">${reg ? "已有账号？登录" : "没有账号？立即注册"}</a></form></div>`;
   $("form").onsubmit = async (e) => {
     e.preventDefault();
     try {
       await api(route, Object.fromEntries(new FormData(e.target)));
-      location.href = "/create";
+      location.href = target ? "/#"+target : "/create";
     } catch (e) {
       warn(e);
     }
