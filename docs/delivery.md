@@ -13,6 +13,10 @@
 | 测试证据 | [首页](home.jpg)、[移动端](mobile.jpg)、[预览](create.jpg)、[游玩](play.jpg)、[SQL 和服务日志](verification.txt)、[模型替身测试](model-test.txt) |
 | 完成度与 AI 协作 | 见以下各节 |
 
+## V2.3 多模态与美术验收
+
+[验收步骤、已知局限与真实模型回归](v23.md) · [美术报告截图](v23-report.png) · [模型调用明细](v23-model.json)
+
 ## V2.2 试玩与修复验收
 
 独立 Compose 项目验证 3 个不带素材的创意，DeepSeek Flash 共 10 次请求，输入 4487、输出 894 个 Token，程序按本地费率估算约 0.00208 美元，以服务商账单为准。三组首次构建均通过。增加机制观测后用无密钥容器对原始产物再次离线回放，记录见[模型回归明细](v22-deepseek.json) 中的 replay 字段。

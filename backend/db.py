@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE, name TE
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, expires INTEGER);
 CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, key TEXT, size INTEGER);
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, prompt TEXT, asset TEXT REFERENCES assets, mode TEXT, state TEXT, step TEXT, error TEXT, created INTEGER);
+CREATE TABLE IF NOT EXISTS visual_assets(
+    asset TEXT PRIMARY KEY REFERENCES assets, info TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS artwork(
+    task TEXT PRIMARY KEY REFERENCES tasks, document TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS evaluations(
     task TEXT PRIMARY KEY REFERENCES tasks, document TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS model_budget(
@@ -32,6 +36,16 @@ CREATE TABLE IF NOT EXISTS game_history(
     visits INTEGER NOT NULL, PRIMARY KEY(owner,game));
 CREATE TABLE IF NOT EXISTS versions(game TEXT REFERENCES games, version INTEGER, manifest TEXT, spec TEXT, PRIMARY KEY(game,version));
 CREATE TABLE IF NOT EXISTS revisions(task TEXT PRIMARY KEY REFERENCES tasks, parent TEXT REFERENCES tasks, root TEXT, turn INTEGER);
+CREATE INDEX IF NOT EXISTS revisions_root ON revisions(root,turn);
+CREATE TABLE IF NOT EXISTS project_settings(root TEXT PRIMARY KEY REFERENCES tasks, archived INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS remix_permissions(game TEXT PRIMARY KEY REFERENCES games, enabled INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS studio_ops(
+    task TEXT PRIMARY KEY REFERENCES tasks, kind TEXT NOT NULL, source TEXT NOT NULL,
+    build INTEGER NOT NULL, changes TEXT NOT NULL, FOREIGN KEY(source,build) REFERENCES versions(game,version));
+CREATE TABLE IF NOT EXISTS studio_notes(
+    id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users,prompt TEXT NOT NULL,
+    parent TEXT REFERENCES tasks,asset TEXT REFERENCES assets,art TEXT NOT NULL,updated INTEGER,revision INTEGER);
+CREATE INDEX IF NOT EXISTS studio_notes_owner ON studio_notes(owner,updated);
 CREATE TABLE IF NOT EXISTS usage(task TEXT REFERENCES tasks, role TEXT, model TEXT, incoming INTEGER, outgoing INTEGER, usd REAL, at INTEGER);
 CREATE INDEX IF NOT EXISTS usage_by_task ON usage(task);
 CREATE TABLE IF NOT EXISTS checks(task TEXT REFERENCES tasks, attempt INTEGER, passed INTEGER, report TEXT, at INTEGER);

@@ -123,13 +123,21 @@ reset();
 show(title,level.goal+" · "+controls,"开始游戏");
 requestAnimationFrame(tick);
 function ready() { parent.postMessage({type:"ready"},"*"); }
-if (asset) {
-  const video = asset.endsWith(".mp4");
-  const el = video ? $("video") : $("#merchant");
-  if (!video) $("svg").style.display = "none";
-  el.hidden = false;
-  el[video ? "onloadeddata" : "onload"] = ready;
-  el.onerror = () => parent.postMessage({type:"fail"},"*");
-  el.src = asset;
-  if (video) el.play().catch(()=>{});
-} else ready();
+const visuals = [];
+function loadVisual(el,name,movie=false) {
+  visuals.push(new Promise((resolve,reject) => {
+    el.hidden = false;
+    el[movie ? "onloadeddata" : "onload"] = resolve;
+    el.onerror = reject;
+    el.src = name;
+    if (movie) el.play().catch(()=>{});
+  }));
+}
+if (asset && !asset.endsWith(".mp4")) {
+  $("svg").style.display = "none";
+  loadVisual($("#merchant"),asset);
+}
+const background = level.background || (asset?.endsWith(".mp4") ? asset : null);
+if (background?.endsWith(".mp4")) loadVisual($("video"),background,true);
+else if (background) loadVisual($("#backdrop"),background);
+Promise.all(visuals).then(ready,()=>parent.postMessage({type:"fail"},"*"));
