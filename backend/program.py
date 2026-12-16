@@ -17,7 +17,7 @@ do 可选 shield无敌秒、heal回血、bonus额外目标分、slow减速秒、
 star生成星、danger生成危险物、orbit环绕危险物、chaser追踪危险物。value 为1..5整数，生成物表示数量。
 jump/dodge 生存，其他玩法计数达标。只有 arena 和 hunt 允许生成物和 magnet、burst。
 arena 没有默认物品，必须有 second 下 always 的 star 规则且 every=1，保障目标可达。其他玩法引擎已有基础生成。
-每N秒只能使用 second 配合 every=N，持续时长使用 value。不要使用不适用的事件。提示必须符合程序。"""
+规则可选字段 after（0..119 整秒，从该时刻起启用）和 minScore（0..30 整数，达到分数才启用），默认0。每N秒只能使用 second 配合 every=N，持续时长使用 value。不要使用不适用的事件。提示必须符合程序。"""
 
 
 class Rule(BaseModel):
@@ -27,6 +27,8 @@ class Rule(BaseModel):
     when: Literal["always", "lastLife", "healthy", "unprotected", "halfTime"]
     do: Literal["shield", "heal", "bonus", "slow", "magnet", "burst", "star", "danger", "orbit", "chaser"]
     value: int = Field(ge=1, le=5)
+    after: int = Field(default=0, ge=0, le=119)
+    minScore: int = Field(default=0, ge=0, le=30)
 
 
 class Program(BaseModel):
@@ -45,10 +47,13 @@ class Program(BaseModel):
                 raise PlanError("事件或计分不适用：" + r.on + "/" + r.do)
             if mode not in ("hunt", "arena") and r.do in ("star", "danger", "orbit", "chaser", "magnet", "burst"):
                 raise PlanError("此玩法不能生成自由物体或使用磁铁、清屏")
-            lines.append(f'  if (event==="{r.on}" && count%{r.every}===0 && {conditions[r.when]}) '
+            if (r.on == "start" and (r.after or r.minScore)) or (r.minScore and mode in ("jump", "dodge")):
+                raise PlanError("事件条件不可达")
+            gate = (f" && t>={r.after}" if r.after else "") + (f" && score>={r.minScore}" if r.minScore else "")
+            lines.append(f'  if (event==="{r.on}" && count%{r.every}===0 && {conditions[r.when]}{gate}) '
                          f'effect("{r.do}", {r.value});')
         if mode == "arena" and not any(r.on == "second" and r.do == "star" and r.when == "always"
-                                       and r.every == 1 for r in self.rules):
+                                       and r.every == 1 and not r.after and not r.minScore for r in self.rules):
             raise PlanError("arena 必须每秒无条件生成星星")
         return ("\n".join(lines + ["}"]) + "\n").encode()
 
@@ -105,6 +110,9 @@ def design(task, spec, prompt, previous, feedback="", rejected=None):
     else:
         raw = local_code(spec, prompt if not feedback else "", None if feedback else previous)
     try:
-        return enforce_timers(Program.model_validate(raw), prompt)
+        program = enforce_timers(Program.model_validate(raw), prompt)
+        if any(r.after >= spec.seconds or r.minScore >= spec.target for r in program.rules):
+            raise PlanError("规则启用条件超出本局时间或得分目标")
+        return program
     except ValidationError as exc:
         raise PlanError(json.dumps(exc.errors(include_input=False, include_url=False), ensure_ascii=False)[:380])

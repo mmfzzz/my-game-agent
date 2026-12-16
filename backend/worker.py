@@ -10,7 +10,9 @@ from pathlib import Path
 
 from uuid import uuid4
 
-from .program import design
+from .program import Program, design
+from .economy import Economy, make_shop
+from .orchestration import Workflow, pacing, program_role
 
 from . import config, db, store
 from .planner import MODES, WORLDS, Spec, PlanError, plan
@@ -47,7 +49,9 @@ def publish(conn, tid, owner):
 
 
 def compile_level(spec: Spec, actor, seed):
-    if spec.rule in ("hunt", "catch"):
+    if spec.rule == "workshop":
+        goal = f"{spec.seconds} 秒内完成 {spec.target} 笔订单"
+    elif spec.rule in ("hunt", "catch"):
         action = "收集" if spec.rule == "hunt" else "接住"
         goal = f"{spec.seconds} 秒内{action} {spec.target} 颗星星"
     elif spec.rule in ("arena", "snake", "breakout"):
@@ -55,7 +59,7 @@ def compile_level(spec: Spec, actor, seed):
         goal = f"{spec.seconds} 秒内{action}，达到 {spec.target} 分"
     else:
         goal = f"避开障碍，坚持 {spec.seconds} 秒"
-    controls = {"arena": "方向键或拖动，自由移动", "snake": "方向键或滑动转向，穿墙循环，避免碰到尾巴", "jump": "空格或点击跳跃，可二段跳", "hunt": "方向键或拖动，自由移动"}
+    controls = {"workshop": "点击操作卡片或按数字键制作与交付", "arena": "方向键或拖动，自由移动", "snake": "方向键或滑动转向，穿墙循环，避免碰到尾巴", "jump": "空格或点击跳跃，可二段跳", "hunt": "方向键或拖动，自由移动"}
     events = []
     for i in range(spec.seconds * 3):
         digest = hashlib.sha256(f"{seed}{i}".encode()).digest()
@@ -98,7 +102,10 @@ def conversation(tid):
 
 
 def candidate(game, logic):
-    files = {name: (config.ROOT / "runtime" / name).read_bytes() for name in ("index.html", "game.js")}
+    runtime = config.ROOT / "runtime"
+    workshop = game["rule"] == "workshop"
+    files = {"index.html": (runtime / ("workshop.html" if workshop else "index.html")).read_bytes(),
+             "game.js": (runtime / ("workshop.js" if workshop else "game.js")).read_bytes()}
     level = json.dumps(game, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     files["level.js"] = ("globalThis.level=" + level).encode()
     files["logic.js"] = logic
@@ -141,37 +148,97 @@ def bundle(game, files, log):
     return key
 
 
-def generate(task, game, spec, prompt, previous, log):
+def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log):
+    """Fan out independent design jobs and join them before the publish gate."""
     tid = task["id"]
-    feedback = ""
-    program = None
-    for attempt in (1, 2):
-        if feedback:
-            log("Fixer", "根据诊断重新编写事件规则并复测 · " + feedback[:180])
-        log("Coder", "模型编写独立事件程序" if task["mode"] == "model" else "本地编排玩法事件")
+    flow = Workflow(tid, spec, mission, log)
+    shop = spec.rule == "workshop"
+    role = program_role(spec, mission, previous, prompt)
+    brief = prompt + ("\n机制要求：" + mission.brief if mission.brief else "")
+
+    def level_job(_):
+        game = compile_level(spec, actor, tid)
+        log("Designer", MODES[spec.rule] + " · " + game["goal"])
+        return game
+
+    def phase_job(_):
+        log("Pacing", f"编排 {mission.stages} 个阶段")
+        return pacing(task, spec, mission, prompt, prior_phases)
+
+    def write(feedback="", rejected=None):
+        if role == "Reuse" and not feedback:
+            return (Economy if shop else Program).model_validate(previous)
+        if shop:
+            return make_shop(task, spec, brief, previous, feedback, rejected)
+        return design(task, spec, brief, previous, feedback, rejected)
+
+    def code_job(_):
+        log(role, {"Reuse": "保留上一版程序并重新校验", "Economy": "设计资源依赖、订单和收益",
+                   "Coder": "编写独立事件程序"}[role])
+        program = None
         try:
-            program = design(task, spec, prompt, previous, feedback, program.model_dump() if program else None)
-            logic = program.compile(spec.rule)
-            game["hint"] = program.hint
-            files = candidate(game, logic)
-            log("Builder", f"已生成 logic.js · {len(program.rules)} 条规则 · {program.hint}")
-            if task["mode"] == "seed":
-                return files, program
-            log("Tester", f"第 {attempt} 次 Chromium 试玩 · 检查加载、输入和运行错误")
-            verdict = check_browser(files)
-            if not verdict["ok"]:
-                raise PlanError(verdict["report"])
+            program = write()
+            return program, program.compile(spec.rule), None
         except PlanError as exc:
-            feedback = str(exc)[:400]
-            db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 0, feedback, db.now())
-            log("Reviewer", "未通过 · " + feedback)
-            if feedback.startswith(("模型请求失败", "模型连接失败", "试玩服务超时", "QA 环境错误")):
+            # The join handles all recoverable failures with one shared retry budget.
+            if str(exc).startswith(("模型请求失败", "模型连接失败")):
                 raise
-            continue
-        db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 1, verdict["report"], db.now())
-        log("Tester", verdict["report"])
-        return files, program
-    raise PlanError("修复后仍未通过 · " + feedback)
+            return program, None, exc
+
+    def assemble(inputs):
+        game = inputs["Designer"]
+        if "Pacing" in inputs:
+            game["phases"] = inputs["Pacing"]
+        program, logic, error = inputs[role]
+        feedback = ""
+        for attempt in (1, 2):
+            try:
+                if attempt == 2:
+                    log("Fixer", "根据诊断重新编写程序并复测 · " + feedback[:180])
+                    program = write(feedback, program.model_dump() if program else None)
+                    logic = program.compile(spec.rule)
+                elif error:
+                    raise error
+                if shop:
+                    game["economy"] = program.model_dump()
+                game["hint"] = program.hint
+                files = candidate(game, logic)
+                detail = (f"{len(program.resources)} 种资源，{len(program.actions)} 项操作" if shop
+                          else f"{len(program.rules)} 条事件规则")
+                log("Builder", f"生成 logic.js · {detail} · {program.hint}")
+                if task["mode"] == "seed":
+                    return game, files, program
+                log("Tester", f"第 {attempt} 次 Chromium 试玩 · 检查加载、输入和运行错误")
+                verdict = check_browser(files)
+                if not verdict["ok"]:
+                    raise PlanError(verdict["report"])
+            except PlanError as exc:
+                feedback = str(exc)[:400]
+                db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 0, feedback, db.now())
+                log("Reviewer", "未通过 · " + feedback)
+                if feedback.startswith(("模型请求失败", "模型连接失败", "试玩服务超时", "QA 环境错误")):
+                    raise
+                continue
+            db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 1, verdict["report"], db.now())
+            log("Tester", verdict["report"])
+            return game, files, program
+        raise PlanError("修复后仍未通过 · " + feedback)
+
+    def save_package(inputs):
+        game, files, _ = inputs["Builder"]
+        return bundle(game, files, log)
+
+    flow.add("Designer", "关卡设计", [], level_job)
+    flow.add(role, {"Reuse":"复用逻辑", "Economy":"经营编程", "Coder":"事件编程"}[role], [], code_job)
+    needs = ["Designer", role]
+    if mission.stages > 1:
+        flow.add("Pacing", "阶段编排", [], phase_job)
+        needs.append("Pacing")
+    flow.add("Builder", "构建校验" if task["mode"]=="seed" else "构建与试玩", needs, assemble)
+    flow.add("Publisher", "保存产物", ["Builder"], save_package)
+    results = flow.run()
+    game, _, program = results["Builder"]
+    return game, program, results["Publisher"]
 
 
 def build(task):
@@ -188,27 +255,30 @@ def build(task):
         seed = task["mode"] == "seed"
         title = next((name for name, p, _ in EXAMPLES if p == prompt), None) if seed else None
         history = conversation(tid)[:-1]
-        previous = prior_program = None
+        previous = prior_program = prior_phases = None
+        db.execute("DELETE FROM workflows WHERE task=?", tid)
         if history:
             row = db.one("SELECT spec FROM versions WHERE game=? ORDER BY version DESC LIMIT 1", history[-1]["id"])
             previous = json.loads(row["spec"])
             prior_program = previous.pop("program", None)
+            prior_phases = previous.pop("phases", None)
             log("Memory", f"沿用第 {history[-1]['turn']} 版规格和事件程序")
             if task["asset"] and task["asset"] == db.one("SELECT asset FROM tasks WHERE id=?", history[-1]["id"])["asset"]:
                 prompt = task["prompt"]
-        spec = plan(prompt, image, task["mode"], log, title, task=tid, previous=previous, history=history[-6:])
+        spec, mission = plan(prompt, image, task["mode"], log, title, task=tid, previous=previous,
+                             history=history[-6:], prior_stages=len(prior_phases or []) or 1)
         if previous and spec.rule != previous["rule"]:
-            prior_program = None
-        game = compile_level(spec, actor, tid)
+            prior_program = prior_phases = None
+        game, program, manifest = execute_plan(task, spec, mission, prompt, actor, prior_program, prior_phases, log)
         tags = MODES[spec.rule] + "," + WORLDS[spec.scene]
-        log("Designer", f"{tags} · {game['goal']} · {spec.lives} 条命")
-        files, program = generate(task, game, spec, prompt, prior_program, log)
-        manifest = bundle(game, files, log)
+        saved = dict(**spec.model_dump(), program=program.model_dump())
+        if game.get("phases"):
+            saved["phases"] = game["phases"]
         desc = prompt if seed else game["goal"] + " · " + game["controls"]
         with db.connect(write=True) as conn:
             conn.execute("INSERT INTO games(id,owner,title,description,tags,cover) VALUES(?,?,?,?,?,?)",
                          (tid, owner, spec.title, desc, tags, spec.scene))
-            conn.execute("INSERT INTO versions VALUES(?,1,?,?)", (tid, manifest, json.dumps(dict(**spec.model_dump(), program=program.model_dump()), ensure_ascii=False)))
+            conn.execute("INSERT INTO versions VALUES(?,1,?,?)", (tid, manifest, json.dumps(saved, ensure_ascii=False)))
             conn.execute("UPDATE tasks SET state='succeeded', step='可以预览', error=NULL WHERE id=?", (tid,))
             if seed:
                 publish(conn, tid, owner)

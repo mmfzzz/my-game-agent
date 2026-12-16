@@ -759,3 +759,13 @@ body:has(#discussion[open]) {overflow:hidden}
   .views button {font-size:14px}
   .actions {gap:2px}
 }
+
+.mission {margin:12px 0 18px;font-size:14px;overflow-wrap:anywhere}
+.mission strong {color:#ae411d;margin-right:8px}
+.mission .brief {margin:0 0 12px;line-height:1.55}
+.jobs {display:flex;flex-wrap:wrap;gap:6px}
+.jobs span {flex:1 1 88px;padding:8px 4px;font-size:13px;text-align:center;border-radius:9px;background:#f2f2f6;color:#515165}
+.jobs em {display:block;font-size:11px;font-style:normal}
+.jobs .done {background:#e2f6ee;color:#176044}
+.jobs .running {background:#fff0d9;color:#904319}
+.jobs .failed {background:#ffe1df;color:#a22129}

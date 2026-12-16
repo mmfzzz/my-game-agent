@@ -14,10 +14,15 @@ const {
   seconds,
   target,
   wave,
-  speed,
+  speed: baseSpeed,
   lives,
   color,
 } = level;
+let speed = baseSpeed;
+function currentPhase() {
+  const phases = level.phases || [];
+  return phases[Math.min(phases.length - 1, Math.floor(t / seconds * phases.length))];
+}
 const jump = rule === "jump",
   hunt = rule === "hunt",
   grab = rule === "catch";
@@ -310,6 +315,7 @@ $("#sound").onclick = () => {
 const keys = new Set();
 function reset() {
   items = [];
+  speed = baseSpeed;
   x = jump ? 94 : 360;
   y = hunt ? 210 : 329;
   vy = jumps = t = inv = score = n = 0;
@@ -391,6 +397,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function tick(dt) {
   const before = Math.floor(t);
   t += dt;
+  speed = baseSpeed * (currentPhase()?.pace ?? 1);
   inv -= dt;
   magnet -= dt;
   slow -= dt;
@@ -575,6 +582,8 @@ function draw() {
     320,
     36,
   );
+  const phase = currentPhase();
+  if (phase) c.fillText(phase.title, 465, 36, 140);
   c.fillText(Math.ceil(Math.max(0, seconds - t)) + " s", 642, 36);
   rect(13, 48, 694 * Math.max(0, 1 - t / seconds), 3, accent);
 }

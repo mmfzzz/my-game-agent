@@ -276,6 +276,8 @@ def task(tid: str, owner=Depends(authenticated)):
     if not result:
         raise HTTPException(404, "任务不存在")
     result["logs"] = db.rows("SELECT * FROM logs WHERE task=? ORDER BY rowid", tid)
+    workflow = db.one("SELECT document FROM workflows WHERE task=?", tid)
+    result["workflow"] = json.loads(workflow["document"]) if workflow else None
     result["conversation"] = worker.conversation(tid)
     result["usage"] = db.rows("SELECT role,model,incoming,outgoing,usd FROM usage WHERE task=? ORDER BY rowid", tid)
     result["checks"] = db.rows("SELECT attempt,passed,report FROM checks WHERE task=? ORDER BY rowid", tid)

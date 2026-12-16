@@ -8,7 +8,7 @@ from . import db
 
 # Related mechanics also give a useful signal in a small catalogue.
 FAMILIES = {"收集": "收集目标", "接物": "收集目标", "贪吃蛇": "收集目标",
-            "自由挑战": "收集目标", "闪避": "生存挑战", "跳跃": "生存挑战", "打砖块": "反应挑战"}
+            "自由挑战": "收集目标", "闪避": "生存挑战", "跳跃": "生存挑战", "打砖块": "反应挑战", "模拟经营": "生产经营"}
 
 
 def rank(games):
