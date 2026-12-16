@@ -1,0 +1,256 @@
+"""PixelPort HTTP API and browser shell."""
+import hashlib
+import hmac
+import json
+import logging
+import re
+import secrets
+import threading
+import time
+from collections import Counter
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as HTTPError
+
+from . import config, db, store, worker
+
+GAMES = """SELECT g.*,u.name author,v.manifest FROM games g
+           JOIN users u ON g.owner=u.id JOIN versions v ON v.game=g.id AND v.version=1"""
+SESSION_TTL = 7 * 86400
+attempts = Counter()
+limit_lock = threading.Lock()
+window = time.monotonic()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.worker = worker.Worker()
+    app.state.worker.start()
+    try:
+        yield
+    finally:
+        app.state.worker.close()
+
+
+app = FastAPI(lifespan=lifespan, openapi_url=None)
+
+
+@app.exception_handler(HTTPError)
+async def http_error(request, exc):
+    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+
+@app.exception_handler(Exception)
+async def unexpected(request, exc):
+    logging.error("Request failed: %s", type(exc).__name__)
+    return JSONResponse({"error": "服务异常，请稍后重试"}, status_code=500)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    host = request.headers.get("host", "")
+    if not re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host):
+        return JSONResponse({"error": "仅允许本机访问"}, status_code=403)
+    if request.method == "POST":
+        if (request.headers.get("x-orbit") != "1" or
+                request.headers.get("origin") not in (None, "http://" + host)):
+            return JSONResponse({"error": "来源无效"}, status_code=403)
+    api = request.url.path.startswith("/api/")
+    config.event("api" if api else "web", request.method, request.url.path)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if api:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def read_body(request, maximum):
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > maximum:
+            raise HTTPException(413, "文件或请求过大")
+        data.extend(chunk)
+    return bytes(data)
+
+
+async def payload(request: Request):
+    try:
+        body = json.loads(await read_body(request, 16384))
+        if isinstance(body, dict):
+            return body
+    except (ValueError, RecursionError):
+        pass
+    raise HTTPException(400, "数据格式错误")
+
+
+def token(request):
+    return hashlib.sha256(request.cookies.get("orbit", "").encode()).hexdigest()
+
+
+def current(request: Request):
+    return db.one("""SELECT u.id,u.name FROM users u JOIN sessions s ON s.owner=u.id
+                     WHERE s.id=? AND s.expires>?""", token(request), db.now())
+
+
+def authenticated(user=Depends(current)):
+    if not user:
+        raise HTTPException(401, "请先登录")
+    return user["id"]
+
+
+def password_hash(password, salt):
+    # Keep the byte representation and scrypt defaults of the original account records.
+    return hashlib.scrypt(password.encode(), salt=salt.encode(), n=16384, r=8, p=1, dklen=64).hex()
+
+
+def throttle(email):
+    global window
+    with limit_lock:
+        if time.monotonic() - window >= 60:
+            attempts.clear()
+            window = time.monotonic()
+        attempts[email] += 1
+        if attempts[email] > 15:
+            raise HTTPException(429, "尝试过多，请稍后再试")
+
+
+@app.get("/api/me")
+def me(user=Depends(current)):
+    return dict(user=user, mode="model" if config.MODEL_KEY else "local", origin=config.ORIGIN)
+
+
+@app.post("/api/login")
+@app.post("/api/register")
+def login(request: Request, response: Response, body=Depends(payload)):
+    email, password = body.get("email"), body.get("password")
+    if not isinstance(email, str) or len(email) > 180 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email.strip()):
+        raise HTTPException(400, "请输入正确的邮箱")
+    email = email.strip().lower()
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        raise HTTPException(400, "密码长度为 8 至 128 位")
+    throttle(email)
+    if request.url.path == "/api/register":
+        owner, salt = str(uuid4()), str(uuid4())
+        stored = salt + ":" + password_hash(password, salt)
+        if not db.execute("INSERT OR IGNORE INTO users VALUES(?,?,?,?)", owner, email, email.split("@")[0][:16], stored):
+            raise HTTPException(409, "邮箱已注册")
+    else:
+        user = db.one("SELECT id,password FROM users WHERE email=?", email)
+        salt, _, expected = (user["password"] if user else "missing:").partition(":")
+        if not hmac.compare_digest(password_hash(password, salt), expected) or not user:
+            raise HTTPException(401, "邮箱或密码错误")
+        owner = user["id"]
+    session = secrets.token_hex(32)
+    with db.connect(write=True) as conn:
+        conn.execute("DELETE FROM sessions WHERE expires<? OR id=?", (db.now(), token(request)))
+        conn.execute("INSERT INTO sessions VALUES(?,?,?)",
+                     (hashlib.sha256(session.encode()).hexdigest(), owner, db.now() + SESSION_TTL * 1000))
+    response.set_cookie("orbit", session, path="/api", max_age=SESSION_TTL, httponly=True, samesite="lax")
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response, owner=Depends(authenticated)):
+    db.execute("DELETE FROM sessions WHERE id=? AND owner=?", token(request), owner)
+    response.delete_cookie("orbit", path="/api")
+    return {"ok": True}
+
+
+def extension(data, content_type):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "webp"
+    if data[4:8] == b"ftyp" and re.search(b"isom|iso2|mp4|avc1", data[8:32]):
+        return "mp4"
+    if content_type == "text/plain" and 0 < len(data) <= 4096 and b"\x00" not in data:
+        return "txt"
+    raise HTTPException(400, "仅支持 PNG、JPG、WebP、MP4 和 4KB 内的 TXT")
+
+
+async def upload_bytes(request: Request):
+    return await read_body(request, 5 * 1024 * 1024)
+
+
+@app.post("/api/assets")
+def upload(request: Request, owner=Depends(authenticated), data=Depends(upload_bytes)):
+    ext = extension(data, request.headers.get("content-type", "").split(";")[0])
+    aid = str(uuid4())
+    key = f"uploads/{aid}/source.{ext}"
+    store.put(key, data)
+    db.execute("INSERT INTO assets VALUES(?,?,?,?)", aid, owner, key, len(data))
+    return {"id": aid}
+
+
+@app.get("/api/games")
+def games():
+    return db.rows(GAMES + " WHERE published IS NOT NULL ORDER BY published DESC,g.rowid DESC")
+
+
+@app.get("/api/games/{gid}")
+@app.post("/api/games/{gid}/play")
+def game(request: Request, gid: str, user=Depends(current)):
+    result = db.one(GAMES + " WHERE g.id=? AND (published IS NOT NULL OR g.owner=?)",
+                    gid, user["id"] if user else "")
+    if not result:
+        raise HTTPException(404, "游戏不存在或尚未发布")
+    if request.method == "POST" and result["published"]:
+        db.execute("UPDATE games SET plays=plays+1 WHERE id=?", gid)
+    return result
+
+
+@app.post("/api/games/{gid}/publish")
+def publish(gid: str, owner=Depends(authenticated)):
+    with db.connect(write=True) as conn:
+        if not worker.publish(conn, gid, owner):
+            raise HTTPException(409, "无法发布，请确认归属和发布状态")
+    return {"id": gid}
+
+
+@app.post("/api/tasks")
+def create(request: Request, owner=Depends(authenticated), body=Depends(payload)):
+    prompt, asset = body.get("prompt"), body.get("asset") or None
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000:
+        raise HTTPException(400, "创意需为 1 至 1000 字")
+    with db.connect(write=True) as conn:
+        if asset and (not isinstance(asset, str) or not conn.execute(
+                "SELECT id FROM assets WHERE owner=? AND id=?", (owner, asset)).fetchone()):
+            raise HTTPException(400, "素材不可用")
+        count = conn.execute("SELECT count(*) FROM tasks WHERE owner=? AND state IN ('running','pending')",
+                             (owner,)).fetchone()[0]
+        if count >= 3:
+            raise HTTPException(429, "请等待现有任务完成")
+        tid = worker.submit(conn, owner, prompt.strip(), asset)
+    request.app.state.worker.wake.set()
+    return {"id": tid}
+
+
+@app.get("/api/tasks")
+def history(owner=Depends(authenticated)):
+    return db.rows("""SELECT t.*,g.title,g.published FROM tasks t LEFT JOIN games g ON t.id=g.id
+                      WHERE t.owner=? ORDER BY t.created DESC LIMIT 30""", owner)
+
+
+@app.get("/api/tasks/{tid}")
+def task(tid: str, owner=Depends(authenticated)):
+    result = db.one("""SELECT t.*,g.published,v.manifest FROM tasks t LEFT JOIN games g ON t.id=g.id
+                       LEFT JOIN versions v ON v.game=t.id AND v.version=1 WHERE t.id=? AND t.owner=?""", tid, owner)
+    if not result:
+        raise HTTPException(404, "任务不存在")
+    result["logs"] = db.rows("SELECT * FROM logs WHERE task=? ORDER BY rowid", tid)
+    return result
+
+
+@app.get("/{path:path}")
+def frontend(path: str):
+    if path.startswith("api/"):
+        raise HTTPException(404, "接口不存在")
+    name = path if path in {"app.js", "style.css", "arcade.png"} else "index.html"
+    csp = (f"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src {config.ORIGIN}; "
+           f"connect-src 'self' {config.ORIGIN}; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
+    return FileResponse(config.ROOT / "public" / name, headers={"Content-Security-Policy": csp})

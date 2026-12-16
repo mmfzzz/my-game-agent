@@ -1,0 +1,60 @@
+"""SQLite connections are short-lived. Never hold a transaction during a model call."""
+import sqlite3
+import time
+from contextlib import contextmanager
+
+from . import config
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE, name TEXT, password TEXT);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, expires INTEGER);
+CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, key TEXT, size INTEGER);
+CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, prompt TEXT, asset TEXT REFERENCES assets, mode TEXT, state TEXT, step TEXT, error TEXT, created INTEGER);
+CREATE TABLE IF NOT EXISTS logs(task TEXT REFERENCES tasks, agent TEXT, detail TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY REFERENCES tasks, owner TEXT REFERENCES users, title TEXT, description TEXT, tags TEXT, cover INTEGER, published INTEGER, plays INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS versions(game TEXT REFERENCES games, version INTEGER, manifest TEXT, spec TEXT, PRIMARY KEY(game,version));
+CREATE INDEX IF NOT EXISTS tasks_by_owner ON tasks(owner,created);
+CREATE INDEX IF NOT EXISTS tasks_by_state ON tasks(state,created);
+CREATE INDEX IF NOT EXISTS logs_by_task ON logs(task);
+"""
+
+
+def now():
+    return time.time_ns() // 1_000_000
+
+
+@contextmanager
+def connect(*, write=False):
+    conn = sqlite3.connect(config.DATA / "db/orbit.sqlite", timeout=10)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        with conn:
+            if write:
+                conn.execute("BEGIN IMMEDIATE")
+            yield conn
+    finally:
+        conn.close()
+
+
+def initialize():
+    (config.DATA / "db").mkdir(parents=True, exist_ok=True)
+    with connect() as conn:
+        conn.executescript(SCHEMA)
+
+
+def one(sql, *args):
+    with connect() as conn:
+        row = conn.execute(sql, args).fetchone()
+        return dict(row) if row else None
+
+
+def rows(sql, *args):
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(sql, args)]
+
+
+def execute(sql, *args):
+    with connect(write=True) as conn:
+        return conn.execute(sql, args).rowcount

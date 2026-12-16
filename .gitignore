@@ -1,0 +1,14 @@
+node_modules/
+.npm-cache/
+.env
+data/
+*.pdf
+*.bundle
+*.log
+*.mp4
+*.tmp
+tmp/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
