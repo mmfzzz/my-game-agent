@@ -303,36 +303,42 @@ def build(task):
 
     review = None
     try:
-        prompt = material(task, log)
-        seed = task["mode"] == "seed"
-        title = next((name for name, p, _ in EXAMPLES if p == prompt), None) if seed else None
-        history = conversation(tid)[:-1]
-        previous = prior_program = prior_phases = None
-        db.execute("DELETE FROM workflows WHERE task=?", tid)
-        if history:
-            row = db.one("SELECT spec FROM versions WHERE game=? ORDER BY version DESC LIMIT 1", history[-1]["id"])
-            previous = json.loads(row["spec"])
-            prior_program = previous.pop("program", None)
-            prior_phases = previous.pop("phases", None)
-            log("Memory", f"沿用第 {history[-1]['turn']} 版规格和事件程序")
-            if task["asset"] and task["asset"] == db.one("SELECT asset FROM tasks WHERE id=?", history[-1]["id"])["asset"]:
-                prompt = task["prompt"]
-        if not seed:
-            review = RequirementAgent(tid, prompt, log)
-        art = artwork.prepare(task,prompt,log) if not seed else None
-        art_files = artwork.files_for(task,art)
-        if not art:
-            log("Asset","使用内置像素素材")
-        spec, mission = plan(prompt, None, task["mode"], log, title, task=tid, previous=previous,
-                             history=history[-6:], visual=artwork.planning_context(art), prior_stages=len(prior_phases or []) or 1)
-        if review:
-            spec = review.align(spec, mission)
-        if previous and spec.rule != previous["rule"]:
-            prior_program = prior_phases = None
-        game, program, manifest = execute_plan(task, spec, mission, prompt, prior_program, prior_phases, log, review, art_files)
-        if art:
-            art["checks"].append("浏览器加载与试玩通过")
-            media.persist(tid,art)
+        seed = task["mode"]=="seed"
+        if task["mode"]=="studio":
+            from .studio import build_variant
+            review = RequirementAgent(tid,"",log)
+            spec,game,program,manifest = build_variant(task,review,log)
+            prompt = task["prompt"]
+        else:
+            prompt = material(task, log)
+            title = next((name for name, p, _ in EXAMPLES if p == prompt), None) if seed else None
+            history = conversation(tid)[:-1]
+            previous = prior_program = prior_phases = None
+            db.execute("DELETE FROM workflows WHERE task=?", tid)
+            if history:
+                row = db.one("SELECT spec FROM versions WHERE game=? ORDER BY version DESC LIMIT 1", history[-1]["id"])
+                previous = json.loads(row["spec"])
+                prior_program = previous.pop("program", None)
+                prior_phases = previous.pop("phases", None)
+                log("Memory", f"沿用第 {history[-1]['turn']} 版规格和事件程序")
+                if task["asset"] and task["asset"] == db.one("SELECT asset FROM tasks WHERE id=?", history[-1]["id"])["asset"]:
+                    prompt = task["prompt"]
+            if not seed:
+                review = RequirementAgent(tid, prompt, log)
+            art = artwork.prepare(task,prompt,log) if not seed else None
+            art_files = artwork.files_for(task,art)
+            if not art:
+                log("Asset","使用内置像素素材")
+            spec, mission = plan(prompt, None, task["mode"], log, title, task=tid, previous=previous,
+                                 history=history[-6:], visual=artwork.planning_context(art), prior_stages=len(prior_phases or []) or 1)
+            if review:
+                spec = review.align(spec, mission)
+            if previous and spec.rule != previous["rule"]:
+                prior_program = prior_phases = None
+            game, program, manifest = execute_plan(task, spec, mission, prompt, prior_program, prior_phases, log, review, art_files)
+            if art:
+                art["checks"].append("浏览器加载与试玩通过")
+                media.persist(tid,art)
         tags = MODES[spec.rule] + "," + WORLDS[spec.scene]
         saved = dict(**spec.model_dump(), program=program.model_dump())
         saved["speed"] = game["speed"]

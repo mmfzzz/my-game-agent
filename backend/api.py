@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import community, config, db, media, store, worker
+from . import community, config, db, media, store, worker, studio
 from .inference import PlanError
 
 GAMES = """SELECT g.*,u.name author,v.manifest FROM games g
@@ -237,6 +237,7 @@ def game(request: Request, gid: str, user=Depends(current)):
                     gid, user["id"] if user else "")
     if not result:
         raise HTTPException(404, "游戏不存在或尚未发布")
+    studio.access(result,user["id"] if user else None)
     if request.method == "POST" and result["published"]:
         community.record_play(gid, user["id"] if user else "")
     return result
@@ -248,6 +249,47 @@ def publish(gid: str, owner=Depends(authenticated)):
         if not worker.publish(conn, gid, owner):
             raise HTTPException(409, "无法发布，请确认归属和发布状态")
     return {"id": gid}
+
+
+@app.get("/api/studio")
+def projects(owner=Depends(authenticated)):
+    return studio.projects(owner)
+
+
+@app.get("/api/studio/{tid}")
+def project(tid: str, owner=Depends(authenticated)):
+    return studio.detail(owner,tid)
+
+
+@app.post("/api/studio/{tid}/settings")
+def project_settings(tid: str, owner=Depends(authenticated), body=Depends(payload)):
+    return studio.settings(owner,tid,body)
+
+
+@app.post("/api/studio/{tid}/versions")
+def version(request: Request, tid: str, owner=Depends(authenticated), body=Depends(payload)):
+    result = studio.enqueue(owner,tid,body)
+    request.app.state.worker.wake.set()
+    return result
+
+
+@app.post("/api/notes")
+def save_note(owner=Depends(authenticated),body=Depends(payload)):
+    return studio.save_note(owner,body)
+
+
+@app.get("/api/notes/{nid}")
+def get_note(nid: str,owner=Depends(authenticated)):
+    return studio.note(owner,nid)
+
+
+@app.post("/api/notes/{nid}/delete")
+def delete_note(nid: str,owner=Depends(authenticated),body=Depends(payload)):
+    rev = body.get("revision")
+    if type(rev) is not int or not db.execute(
+        "DELETE FROM studio_notes WHERE id=? AND owner=? AND revision=?",nid,owner,rev):
+        raise HTTPException(409,"草稿已变化，请刷新")
+    return {"ok":True}
 
 
 @app.post("/api/tasks")
@@ -286,7 +328,9 @@ def create(request: Request, owner=Depends(authenticated), body=Depends(payload)
         if any(art["slots"].values()):
             conn.execute("INSERT INTO artwork VALUES(?,?)",(tid,json.dumps(art)))
         conn.execute("INSERT INTO revisions VALUES(?,?,?,?)",
-                     (tid, parent, prev["root"] if parent else tid, prev["turn"]+1 if parent else 1))
+                     (tid, parent, prev["root"] if parent else tid, studio.next_turn(conn,prev["root"]) if parent else 1))
+        if parent:
+            conn.execute("UPDATE project_settings SET archived=0 WHERE root=?",(prev["root"],))
     request.app.state.worker.wake.set()
     return {"id": tid}
 
@@ -294,7 +338,9 @@ def create(request: Request, owner=Depends(authenticated), body=Depends(payload)
 @app.get("/api/tasks")
 def history(owner=Depends(authenticated)):
     return db.rows("""SELECT t.*,g.title,g.published,r.turn FROM tasks t LEFT JOIN games g ON t.id=g.id LEFT JOIN revisions r ON t.id=r.task
-                      WHERE t.owner=? ORDER BY t.created DESC LIMIT 30""", owner)
+                      WHERE t.owner=? AND NOT EXISTS(SELECT 1 FROM project_settings p
+                         WHERE p.root=coalesce(r.root,t.id) AND p.archived=1)
+                      ORDER BY t.created DESC,t.rowid DESC LIMIT 30""", owner)
 
 
 @app.get("/api/tasks/{tid}")
@@ -330,7 +376,7 @@ def task(tid: str, owner=Depends(authenticated)):
 def frontend(path: str):
     if path.startswith("api/"):
         raise HTTPException(404, "接口不存在")
-    name = path if path in {"app.js", "style.css", "arcade.png"} else "index.html"
+    name = path if path in {"app.js", "style.css", "arcade.png", "studio.js", "studio.css"} else "index.html"
     csp = (f"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src {config.ORIGIN}; "
            f"connect-src 'self' {config.ORIGIN}; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
     return FileResponse(config.ROOT / "public" / name, headers={"Content-Security-Policy": csp})
