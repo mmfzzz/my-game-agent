@@ -133,6 +133,180 @@ let playing = false,
   n,
   last,
   dest;
+const snake = rule === "snake", paddle = rule === "breakout", arena = rule === "arena";
+const scored = !jump && rule !== "dodge";
+let counts, slow, magnet, particles, trail, bricks, ball, body, food, direction, pending, stepAt;
+let paused = false, audio, muted = true;
+
+function tone(freq) {
+  if (muted || !audio) return;
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = "triangle";
+  osc.frequency.value = freq;
+  gain.gain.value = .075;
+  gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .16);
+  osc.connect(gain).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + .16);
+}
+function sparks(px, py, color) {
+  for (let i = 0; i < 12; i++)
+    particles.push({x:px, y:py, dx:115*Math.cos(i*2.4), dy:115*Math.sin(i*2.4), life:.46, color});
+  particles = particles.slice(-120);
+}
+function emit(name) {
+  counts[name] = (counts[name] || 0) + 1;
+  respond(name, counts[name]);
+}
+function effect(action, value) {
+  switch (action) {
+    case "shield": inv = Math.max(inv, value); break;
+    case "heal": hp = Math.min(lives, hp + value); break;
+    case "bonus": score += value; break;
+    case "slow": slow = Math.max(slow, value); break;
+    case "magnet": magnet = Math.max(magnet, value); break;
+    case "burst": items.forEach(o => { if (!o.good) o.dead = true; }); break;
+    default:
+      for (let i=0; i<value && items.length<70; i++) {
+        const [a,b,d] = events[n++ % events.length];
+        const good = action === "star";
+        const px = good ? 55 + a*610 : (x < 360 ? 665 : 55);
+        items.push({x:px, cx:px, y:78+b*280, age:0, good, action, phase:d*6.28, v:100});
+      }
+  }
+}
+function reward(px, py) {
+  score++;
+  emit("collect");
+  tone(510 + (score%6)*60);
+  sparks(px,py,"#fff488");
+}
+function damage() {
+  if (inv > 0) return;
+  hp--;
+  inv = 1.2;
+  tone(120);
+  sparks(x,y,"#ff5971");
+  emit("hurt");
+}
+function serveBall() {
+  ball = {x, y:y-31, dx:x>360 ? -160 : 160, dy:-286};
+}
+function newBoard() {
+  counts = {};
+  slow = magnet = stepAt = 0;
+  particles = [];
+  trail = [];
+  if (snake) {
+    x=360; y=220;
+    body = [[x,y],[340,y],[320,y]];
+    direction = pending = [1,0];
+    food = [460,220];
+  }
+  if (paddle) {
+    y=364;
+    serveBall();
+    bricks = Array.from({length:40}, (_,i) => ({x:31+66*(i%10), y:72+25*Math.floor(i/10), i}));
+  }
+}
+function steer(dx,dy) {
+  if (dx*direction[0]+dy*direction[1] !== -1) pending = [dx,dy];
+}
+function moveSnake() {
+  if (t < stepAt) return;
+  stepAt = t + .115 / speed * (slow>0 ? 1.5 : 1);
+  direction = pending;
+  x = 20 + (x-20 + direction[0]*20 + 700)%700;
+  y = 80 + (y-80 + direction[1]*20 + 300)%300;
+  if (x === food[0] && y === food[1]) {
+    reward(x,y);
+    const [a,b] = events[n++ % events.length];
+    const cells = [];
+    for (let i=20;i<=700;i+=20)
+      for (let j=80;j<=360;j+=20)
+        if (Math.abs(i-x)+Math.abs(j-y) <= 200 && !body.some(([u,v])=>u===i && v===j) && (i!==x || j!==y))
+          cells.push([i,j]);
+    food = cells[Math.floor(a*cells.length)] || [20,80+20*Math.floor(b*14)];
+  } else body.pop();
+  if (body.some(([u,v])=>u===x && v===y)) {
+    damage();
+    body = body.slice(0,2);
+  }
+  body.unshift([x,y]);
+}
+function rebound(dt) {
+  const b = ball;
+  b.x += b.dx * dt;
+  b.y += b.dy * dt;
+  if ((b.x < 10 && b.dx < 0) || (b.x > 710 && b.dx > 0)) b.dx *= -1;
+  if (b.y < 65 && b.dy < 0) b.dy *= -1;
+  if (b.dy>0 && b.y>=y-19 && b.y<y+4 && Math.abs(b.x-x)<79) {
+    b.dy = -286;
+    b.dx = clamp((b.x-x)*4,-246,246);
+    tone(380);
+    emit("bounce");
+  }
+  if (b.y>410) {
+    damage();
+    serveBall();
+    return;
+  }
+  const i = bricks.findIndex(o=>b.x>=o.x-7 && b.x<=o.x+67 && b.y>=o.y-7 && b.y<=o.y+26);
+  if (i>=0) {
+    bricks.splice(i,1);
+    b.dy *= -1;
+    reward(b.x,b.y);
+  }
+}
+function drawBoard() {
+  if (paddle) {
+    for (const o of bricks) {
+      rect(o.x,o.y,60,19,["#ffd354","#ff7b67","#6ee7ee","#928cff"][Math.floor(o.i/10)]);
+      rect(o.x,o.y,60,4,"#ffffff80");
+      rect(o.x,o.y+15,60,4,"#10173433");
+    }
+    rect(x-70,y-8,140,17,accent);
+    rect(x-70,y-8,140,4,"white");
+    c.fillStyle="white";
+    c.beginPath(); c.arc(ball.x,ball.y,9,0,Math.PI*2); c.fill();
+  }
+  if (snake) {
+    rect(8,68,704,304,"#130d3444");
+    for (const [px,py] of body.slice(1)) {
+      rect(px-9,py-9,18,18,accent);
+      rect(px-8,py-8,15,4,"#ffffff80");
+    }
+    rect(food[0]-9,food[1]-9,18,18,"#ffbf2e");
+    rect(food[0]-4,food[1]-4,8,8,"white");
+  }
+  c.save();
+  trail.forEach(([px,py],i)=>{c.globalAlpha=.035*i;rect(px-5,py-5,10,10,accent)});
+  particles.forEach(o=>{c.globalAlpha=o.life*2; rect(o.x,o.y,5,5,o.color)});
+  c.restore();
+  if (inv>0) {
+    c.beginPath(); c.arc(x,y,28,0,Math.PI*2);
+    c.strokeStyle="#a8fcff"; c.lineWidth=3; c.stroke();
+  }
+}
+function pauseGame() {
+  if (!playing) return;
+  paused = !paused;
+  $("#pause").textContent = paused ? "继续" : "暂停";
+  keys.clear();
+  panel.hidden = !paused;
+  $("h1").textContent = title;
+  $("p").textContent = goal;
+  $("section button").textContent = "继续游戏";
+  last = performance.now();
+}
+$("#pause").onclick = pauseGame;
+$("#sound").onclick = () => {
+  if (!audio) audio = new AudioContext();
+  muted = !muted;
+  $("#sound").textContent = muted ? "音效 关" : "音效 开";
+  tone(660);
+};
+
 const keys = new Set();
 function reset() {
   items = [];
@@ -143,9 +317,12 @@ function reset() {
   next = 0.5;
   dest = null;
   keys.clear();
+  newBoard();
 }
 function start() {
+  if (paused) return pauseGame();
   reset();
+  emit("start");
   playing = true;
   panel.hidden = true;
   last = performance.now();
@@ -157,7 +334,7 @@ function end(win) {
   $("h1").textContent = win ? "挑战成功！" : "再试一次";
   $("p").textContent =
     "得分 " +
-    (hunt || grab ? score : Math.floor(t)) +
+    (scored ? score : Math.floor(t)) +
     "  ·  " +
     t.toFixed(1) +
     " 秒";
@@ -167,16 +344,25 @@ function leap() {
   if (jumps < 2) {
     vy = -410;
     jumps++;
+    emit("jump");
+    tone(330);
   }
 }
 $("button").onclick = start;
 window.onkeydown = (e) => {
   if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code === "KeyP" || e.code === "Escape") return pauseGame();
+  if (paused) return;
   if (!playing) {
     if (e.code === "Space" || e.code === "Enter") start();
     return;
   }
-  if (!e.repeat && ["Space", "ArrowUp", "KeyW"].includes(e.code)) leap();
+  if (snake) {
+    const dirs = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
+      KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
+    if (dirs[e.code]) steer(...dirs[e.code]);
+  }
+  if (jump && !e.repeat && ["Space", "ArrowUp", "KeyW"].includes(e.code)) leap();
   keys.add(e.code);
   dest = null;
 };
@@ -187,6 +373,11 @@ function aim(e) {
     (e.offsetX * 720) / canvas.clientWidth,
     (e.offsetY * 405) / canvas.clientHeight,
   ];
+  if (snake) {
+    const dx = dest[0]-x, dy = dest[1]-y;
+    if (Math.abs(dx)>Math.abs(dy)) steer(Math.sign(dx),0);
+    else if (dy) steer(0,Math.sign(dy));
+  }
 }
 canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
@@ -198,9 +389,23 @@ canvas.onpointermove = (e) => {
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function tick(dt) {
+  const before = Math.floor(t);
   t += dt;
   inv -= dt;
-  if (jump) {
+  magnet -= dt;
+  slow -= dt;
+  if (Math.floor(t) > before) emit("second");
+  particles = particles.filter(o => {
+    o.x += o.dx*dt;
+    o.y += o.dy*dt;
+    o.dy += 190*dt;
+    return (o.life -= dt) > 0;
+  });
+  trail.push([x,y]);
+  if (trail.length > 10) trail.shift();
+  const worldDt = dt * (slow>0 ? .55 : 1);
+  if (snake) moveSnake();
+  else if (jump) {
     vy += 1060 * dt;
     y += vy * dt;
     if (y >= 329) {
@@ -219,7 +424,7 @@ function tick(dt) {
       20,
       700,
     );
-    if (hunt)
+    if (hunt || arena)
       y = clamp(
         y +
           dt *
@@ -231,7 +436,8 @@ function tick(dt) {
         379,
       );
   }
-  if (t >= next) {
+  if (paddle) rebound(worldDt * speed);
+  if (!arena && !snake && !paddle && t >= next) {
     const [a, b, d] = events[n++ % events.length];
     const good = grab || (hunt && n % 3 !== 0);
     items.push({
@@ -253,22 +459,30 @@ function tick(dt) {
             : 0.49 / speed);
   }
   items = items.filter((o) => {
-    o.age += dt;
-    if (jump) o.x -= o.v * 1.42 * dt;
-    else if (!hunt) o.y += o.v * dt;
+    if (o.dead) return false;
+    o.age += worldDt;
+    if (o.action === "chaser" || (o.good && magnet>0 && !grab)) {
+      const theta = Math.atan2(y-o.y,x-o.x);
+      const delta = worldDt * (o.good ? 350 : 110*speed);
+      o.x += Math.cos(theta)*delta;
+      o.y += Math.sin(theta)*delta;
+    } else if (o.action === "orbit") {
+      o.x = 360 + 254*Math.cos(o.age*speed+o.phase);
+      o.y = 220 + 130*Math.sin(o.age*speed+o.phase);
+    } else if (!o.action) {
+      if (jump) o.x -= o.v * 1.42 * worldDt;
+      else if (!hunt) o.y += o.v * worldDt;
+    }
     o.cx = o.x + (wave && !jump ? 32 * Math.sin(o.age * 3 + o.phase) : 0);
     if (Math.hypot(x - o.cx, y - o.y) < 29) {
-      if (o.good) score++;
-      else if (inv < 0) {
-        hp--;
-        inv = 1.2;
-      }
+      if (o.good) reward(o.cx,o.y);
+      else damage();
       return false;
     }
-    return o.x > -30 && o.y < 440 && (!hunt || o.age < 4);
+    return o.x > -30 && o.y < 440 && (!(hunt || arena) || o.age < 5);
   });
   if (hp <= 0) end(false);
-  else if (hunt || grab) {
+  else if (scored) {
     if (score >= target) end(true);
     else if (t >= seconds) end(false);
   } else if (t >= seconds) end(true);
@@ -313,6 +527,7 @@ function draw() {
     for (let i = 0; i < 16; i++)
       rect(i * 50 - ((t * 250) % 50), 361, 25, 4, sky);
   }
+  drawBoard();
   for (const o of items) {
     c.save();
     c.translate(o.cx, o.y);
@@ -336,6 +551,7 @@ function draw() {
   }
   c.save();
   c.translate(x, y);
+  if (snake || paddle) c.scale(.63,.63);
   c.shadowColor = accent;
   c.shadowBlur = 12;
   if (inv > 0 && Math.floor(inv * 10) % 2) c.globalAlpha = 0.4;
@@ -351,8 +567,11 @@ function draw() {
   c.fillStyle = "white";
   c.font = "bold 17px system-ui";
   c.fillText("♥ ".repeat(hp), 27, 36);
+  c.fillStyle = "#9ff";
+  c.fillText(inv>0 ? "护盾" : magnet>0 ? "磁铁" : slow>0 ? "慢速" : "", 203, 36);
+  c.fillStyle = "white";
   c.fillText(
-    hunt || grab ? "★ " + score + " / " + target : "得分  " + Math.floor(t),
+    scored ? "★ " + score + " / " + target : "得分  " + Math.floor(t),
     320,
     36,
   );
@@ -361,11 +580,12 @@ function draw() {
 }
 function frame(now) {
   try {
-    if (playing) tick(Math.min(0.034, (now - last) / 1000));
+    if (playing && !paused) tick(Math.min(0.034, (now - last) / 1000));
     last = now;
     draw();
     requestAnimationFrame(frame);
-  } catch {
+  } catch (error) {
+    console.error(error.message);
     fail();
   }
 }
@@ -373,4 +593,5 @@ reset();
 $("h1").textContent = title;
 $("p").textContent = goal;
 $("span").textContent = controls;
+$("small").textContent = level.hint;
 requestAnimationFrame(frame);

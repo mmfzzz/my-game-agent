@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, owner TEXT REFERENCES user
 CREATE TABLE IF NOT EXISTS logs(task TEXT REFERENCES tasks, agent TEXT, detail TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY REFERENCES tasks, owner TEXT REFERENCES users, title TEXT, description TEXT, tags TEXT, cover INTEGER, published INTEGER, plays INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS versions(game TEXT REFERENCES games, version INTEGER, manifest TEXT, spec TEXT, PRIMARY KEY(game,version));
+CREATE TABLE IF NOT EXISTS revisions(task TEXT PRIMARY KEY REFERENCES tasks, parent TEXT REFERENCES tasks, root TEXT, turn INTEGER);
+CREATE TABLE IF NOT EXISTS usage(task TEXT REFERENCES tasks, role TEXT, model TEXT, incoming INTEGER, outgoing INTEGER, usd REAL, at INTEGER);
+CREATE INDEX IF NOT EXISTS usage_by_task ON usage(task);
+CREATE TABLE IF NOT EXISTS checks(task TEXT REFERENCES tasks, attempt INTEGER, passed INTEGER, report TEXT, at INTEGER);
+CREATE INDEX IF NOT EXISTS checks_by_task ON checks(task);
 CREATE INDEX IF NOT EXISTS tasks_by_owner ON tasks(owner,created);
 CREATE INDEX IF NOT EXISTS tasks_by_state ON tasks(state,created);
 CREATE INDEX IF NOT EXISTS logs_by_task ON logs(task);

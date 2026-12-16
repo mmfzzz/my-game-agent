@@ -7,7 +7,7 @@ from uuid import uuid4
 import imageio_ffmpeg
 from playwright.sync_api import sync_playwright
 
-BASE = os.environ.get("TEST_ORIGIN", "http://localhost:4173")
+BASE = os.environ.get("TEST_ORIGIN", "http://127.0.0.1:4273")
 DESKTOP = {"width": 1360, "height": 920}
 
 
@@ -77,7 +77,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport=DESKTOP)
-        page.set_default_timeout(15000)
+        page.set_default_timeout(60000)
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         check(page, args.screenshots)

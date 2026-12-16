@@ -20,7 +20,7 @@ def main():
     try:
         if service == "both":
             process = subprocess.Popen([sys.executable, "-m", "backend", "objects"])
-        uvicorn.run("backend.api:app", host=host, port=int(os.getenv("PORT", "4173")), access_log=False)
+        uvicorn.run("backend.api:app", host=host, port=int(os.getenv("PORT", os.getenv("WEB_PORT", "4273"))), access_log=False)
     finally:
         if process and process.poll() is None:
             process.terminate()

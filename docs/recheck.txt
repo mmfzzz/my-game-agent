@@ -1,0 +1,3 @@
+[recheck] e8159309-d305-4a2d-852b-9dbae5d85dc3 Reviewer 已回读并校验 5 个文件
+[recheck] e8159309-d305-4a2d-852b-9dbae5d85dc3 Publisher 已保存 games/0d2d7e30-fe1e-4925-9203-08f9616d3204/manifest.json
+games/0d2d7e30-fe1e-4925-9203-08f9616d3204/manifest.json 每 6 秒获得 2 秒护盾 Chromium · breakout · 启动、移动、时钟及绘制正常 · 0.39s

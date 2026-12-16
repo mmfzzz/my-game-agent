@@ -1,0 +1,68 @@
+[
+  {
+    "id": "21dae3e0-7b01-481d-93e0-0fe22837d470",
+    "turn": 1,
+    "state": "succeeded",
+    "model": "deepseek-flash",
+    "role": "Planner",
+    "incoming": 290,
+    "outgoing": 43,
+    "usd": 6.929999999999999e-05,
+    "passed": 1
+  },
+  {
+    "id": "21dae3e0-7b01-481d-93e0-0fe22837d470",
+    "turn": 1,
+    "state": "succeeded",
+    "model": "deepseek-flash",
+    "role": "Balance",
+    "incoming": 368,
+    "outgoing": 43,
+    "usd": 8.1e-05,
+    "passed": 1
+  },
+  {
+    "id": "21dae3e0-7b01-481d-93e0-0fe22837d470",
+    "turn": 1,
+    "state": "succeeded",
+    "model": "deepseek-flash",
+    "role": "Coder",
+    "incoming": 450,
+    "outgoing": 115,
+    "usd": 0.0001365,
+    "passed": 1
+  },
+  {
+    "id": "e8159309-d305-4a2d-852b-9dbae5d85dc3",
+    "turn": 2,
+    "state": "succeeded",
+    "model": "deepseek-flash",
+    "role": "Planner",
+    "incoming": 458,
+    "outgoing": 59,
+    "usd": 0.0001041,
+    "passed": 1
+  },
+  {
+    "id": "e8159309-d305-4a2d-852b-9dbae5d85dc3",
+    "turn": 2,
+    "state": "succeeded",
+    "model": "deepseek-flash",
+    "role": "Balance",
+    "incoming": 537,
+    "outgoing": 43,
+    "usd": 0.00010635,
+    "passed": 1
+  },
+  {
+    "id": "e8159309-d305-4a2d-852b-9dbae5d85dc3",
+    "turn": 2,
+    "state": "succeeded",
+    "model": "deepseek-flash",
+    "role": "Coder",
+    "incoming": 599,
+    "outgoing": 148,
+    "usd": 0.000159834,
+    "passed": 1
+  }
+]
