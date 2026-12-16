@@ -295,7 +295,7 @@ select {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 25px;
 }
-.card,
+.tile,
 .panel {
   background: white;
   border-radius: 19px;
@@ -303,10 +303,10 @@ select {
   border: 1px solid var(--line);
   overflow: hidden;
 }
-.card {
+.tile {
   transition: 0.2s;
 }
-.card:hover {
+.tile:hover {
   transform: translateY(-4px);
   box-shadow: 0 10px 24px #24233812;
 }
@@ -691,3 +691,71 @@ iframe {
 .meter {padding:12px;background:#f6f5ff;border-radius:10px;font-size:13px;margin-bottom:12px}
 .meter summary {cursor:pointer}
 @media (max-width:600px) {.log strong {min-width:66px}.log {font-size:12px;gap:6px}.steps {gap:2px}}
+
+/* Home discovery and interaction controls */
+.browse {justify-content:space-between;gap:16px;flex-wrap:wrap}
+.views {display:flex;align-items:center;gap:24px}
+.views button {padding:5px 0;font-size:18px;gap:6px;color:#757683;background:none;position:relative;white-space:nowrap}
+.views button[aria-pressed=true] {color:var(--ink)}
+.views button[aria-pressed=true]::after {content:"";position:absolute;bottom:-5px;left:0;right:0;height:3px;background:var(--orange);border-radius:4px}
+.views button[aria-pressed=true] svg {color:var(--orange)}
+#savedCount:not(:empty) {background:#ffebe4;color:#be431c;font-size:12px;padding:0 6px;border-radius:10px}
+#savedCount:empty {display:none}
+#why {font-size:14px;margin:-3px 0 17px}
+.promo h1 {overflow:hidden;max-width:96%;text-overflow:ellipsis;white-space:nowrap}
+.promo b {max-width:97%;overflow-wrap:anywhere;letter-spacing:.5px}
+.reason {position:absolute;top:12px;left:12px;max-width:92%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:#21152bde;color:#ffedc5;padding:5px 10px;border-radius:20px;font-size:12px}
+.emptyFeed {grid-column:1/-1;text-align:center;color:#727481;padding:50px 0}
+.card {display:block}
+.card:focus-visible {outline-offset:-3px}
+.actions {display:flex;gap:8px;align-items:center;border-top:1px solid #efeff4;margin:0 16px;padding:6px 0}
+.actions button {padding:9px 6px;background:transparent;font-size:13px;gap:6px;color:#626575;min-height:40px}
+.actions button:hover {background:#f6f6fb;filter:none}
+.actions button[data-action=save] {margin-left:auto}
+.actions [aria-pressed=true] svg {fill:currentColor}
+.actions [aria-pressed=true][data-action=like] {color:#df3457}
+.actions [aria-pressed=true][data-action=save] {color:#c85816}
+#discussion {color:var(--ink);border:0;padding:0;width:min(490px,94vw);border-radius:22px;box-shadow:0 20px 100px #11132838;max-height:88dvh}
+#discussion[open] {display:flex;flex-direction:column}
+#discussion::backdrop {background:#15132a80;backdrop-filter:blur(4px)}
+.discussionHead, #composer {padding:18px 23px;flex-shrink:0}
+.discussionHead {justify-content:space-between;border-bottom:1px solid var(--line)}
+.discussionHead h3 {overflow-wrap:anywhere}
+.close {border-radius:50%;background:#f3f3f7;padding:9px}
+#commentCount,.comment time,#commentForm span {font-size:13px;color:var(--muted)}
+.thread {overflow:auto;overscroll-behavior:contain;min-height:100px;padding:0 23px;max-height:48dvh}
+.comment {padding:16px 0;border-bottom:1px solid var(--line)}
+.comment:last-child {border:0}
+.comment strong {font-size:14px;overflow-wrap:anywhere}
+.comment time {white-space:nowrap}
+.comment p {margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;color:#343746}
+.comment button {margin-left:auto;padding:3px;font-size:13px;color:#bd4221;flex-shrink:0}
+.noComments {text-align:center;margin:38px 0;font-size:14px}
+#more {margin:10px auto;color:#bd4221}
+#composer {border-top:1px solid var(--line)}
+#commentForm textarea {margin:0 0 12px;resize:none;height:88px;background:#f8f8fb}
+#commentForm .row {justify-content:space-between}
+#commentForm p {font-size:13px;color:#b73421}
+body:has(#discussion[open]) {overflow:hidden}
+@media(max-width:840px) {
+  .views {gap:17px}
+  .views button {font-size:16px}
+  .browse .search {width:100%}
+  .filters {flex-wrap:wrap}
+}
+@media(max-width:540px) {
+  .views {width:100%;justify-content:space-between;gap:6px}
+  .views button {font-size:15px;gap:4px}
+  .views svg {width:16px}
+  .promo b {font-size:12px}
+  .promo h1 {font-size:26px}
+  .actions {margin:0 12px}
+  .actions button {min-height:44px}
+  .thread {padding:0 16px}
+  .discussionHead,#composer {padding:14px 16px}
+}
+@media(max-width:370px) {
+  .views svg {display:none}
+  .views button {font-size:14px}
+  .actions {gap:2px}
+}

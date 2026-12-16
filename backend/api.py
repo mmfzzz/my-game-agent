@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import config, db, store, worker
+from . import community, config, db, store, worker
 
 GAMES = """SELECT g.*,u.name author,v.manifest FROM games g
            JOIN users u ON g.owner=u.id JOIN versions v ON v.game=g.id AND v.version=(SELECT MAX(version) FROM versions WHERE game=g.id)"""
@@ -188,8 +188,28 @@ def upload(request: Request, owner=Depends(authenticated), data=Depends(upload_b
 
 
 @app.get("/api/games")
-def games():
-    return db.rows(GAMES + " WHERE published IS NOT NULL ORDER BY published DESC,g.rowid DESC")
+def games(user=Depends(current)):
+    return community.feed(GAMES, user["id"] if user else "")
+
+
+@app.post("/api/games/{gid}/reaction")
+def reaction(gid: str, owner=Depends(authenticated), body=Depends(payload)):
+    return community.react(gid, owner, body)
+
+
+@app.get("/api/games/{gid}/comments")
+def comments(gid: str, before: int | None = None, user=Depends(current)):
+    return community.comments(gid, user["id"] if user else "", before)
+
+
+@app.post("/api/games/{gid}/comments")
+def comment(gid: str, owner=Depends(authenticated), body=Depends(payload)):
+    return community.add_comment(gid, owner, body)
+
+
+@app.post("/api/games/{gid}/comments/{cid}/delete")
+def delete_comment(gid: str, cid: int, owner=Depends(authenticated)):
+    return community.remove_comment(gid, owner, cid)
 
 
 @app.get("/api/games/{gid}")
@@ -200,7 +220,7 @@ def game(request: Request, gid: str, user=Depends(current)):
     if not result:
         raise HTTPException(404, "游戏不存在或尚未发布")
     if request.method == "POST" and result["published"]:
-        db.execute("UPDATE games SET plays=plays+1 WHERE id=?", gid)
+        community.record_play(gid, user["id"] if user else "")
     return result
 
 

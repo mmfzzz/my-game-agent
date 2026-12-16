@@ -13,6 +13,17 @@ CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY, owner TEXT REFERENCES use
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, owner TEXT REFERENCES users, prompt TEXT, asset TEXT REFERENCES assets, mode TEXT, state TEXT, step TEXT, error TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS logs(task TEXT REFERENCES tasks, agent TEXT, detail TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY REFERENCES tasks, owner TEXT REFERENCES users, title TEXT, description TEXT, tags TEXT, cover INTEGER, published INTEGER, plays INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS game_reactions(
+    game TEXT NOT NULL REFERENCES games, owner TEXT NOT NULL REFERENCES users,
+    kind TEXT NOT NULL CHECK(kind IN ('like','save')), PRIMARY KEY(game,owner,kind));
+CREATE TABLE IF NOT EXISTS game_comments(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT NOT NULL REFERENCES games,
+    owner TEXT NOT NULL REFERENCES users, body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 500),
+    created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS comments_by_game ON game_comments(game,id DESC);
+CREATE TABLE IF NOT EXISTS game_history(
+    owner TEXT NOT NULL REFERENCES users, game TEXT NOT NULL REFERENCES games,
+    visits INTEGER NOT NULL, PRIMARY KEY(owner,game));
 CREATE TABLE IF NOT EXISTS versions(game TEXT REFERENCES games, version INTEGER, manifest TEXT, spec TEXT, PRIMARY KEY(game,version));
 CREATE TABLE IF NOT EXISTS revisions(task TEXT PRIMARY KEY REFERENCES tasks, parent TEXT REFERENCES tasks, root TEXT, turn INTEGER);
 CREATE TABLE IF NOT EXISTS usage(task TEXT REFERENCES tasks, role TEXT, model TEXT, incoming INTEGER, outgoing INTEGER, usd REAL, at INTEGER);

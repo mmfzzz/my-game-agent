@@ -6,6 +6,13 @@
 
 ![游戏发现页](docs/home.jpg)
 
+## 首页互动与推荐
+
+- “探索游戏”支持关键词、玩法筛选，按最新、热门或最多点赞排序。点击封面进入游戏，点击卡片底部按钮可独立点赞、评论、收藏。
+- 登录后点“我的收藏”查看个人列表，再次点“已收藏”即可移除。评论公开展示，限 500 字，作者可以删除自己的评论。
+- “为你推荐”和顶部轮播根据登录后的收藏、点赞、评论及游戏加载记录推荐相似玩法、主题和作者。推荐理由显示在卡片上。游客和新账号先看到热门作品。推荐在 Python 后端计算，不消耗模型 Token。
+- 登录后收藏《深海拾光》，再打开“为你推荐”，查看收集玩法的《花田快递》及其推荐理由。
+
 ## 在本机启动
 
 需要 Docker Desktop（Linux 容器）或 Docker Engine 与 Compose v2。请留出 4273 和 4274 两个端口。首次构建需要拉取 Python 3.12 基础镜像并安装 Python 依赖和 Chromium。在仓库根目录执行
@@ -71,6 +78,7 @@ Linux 和 macOS 用 `.venv/bin/python` 代替上面的解释器路径。`python 
 ```sh
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m tests.community_browser
 .\.venv\Scripts\python.exe -m tests.browser --media
 .\.venv\Scripts\python.exe -m tests.demo
 ```
