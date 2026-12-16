@@ -63,6 +63,13 @@ def infer(task, role, instructions, context, image=None):
             content.append(dict(type="input_image", image_url=image))
         payload = dict(instructions=instructions, input=[dict(role="user", content=content)],
                        max_output_tokens=4096)
+    if task:
+        # Atomically reserve a call before it can leave the process, including
+        # parallel roles, network failures and retries after a worker restart.
+        changed = db.execute("""INSERT INTO model_budget(task,calls) VALUES(?,1)
+                                ON CONFLICT(task) DO UPDATE SET calls=calls+1 WHERE calls<6""", task)
+        if not changed:
+            raise PlanError("模型预算已用完，每个生成任务最多 6 次请求")
     try:
         response = httpx.post(
             config.MODEL_BASE + ("/chat/completions" if chat else "/responses"),

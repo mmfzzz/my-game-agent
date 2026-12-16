@@ -3,6 +3,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp CHROMIUM=/usr/bin/chr
 RUN pip install --no-cache-dir playwright==1.56.0
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && apt-get update && apt-get install -y --no-install-recommends chromium fonts-wqy-zenhei && rm -rf /var/lib/apt/lists/*
 RUN mkdir /jobs && chown 1000:1000 /jobs
-COPY backend/probe.py /probe.py
+COPY backend/probe.py backend/playtest.js /
 USER 1000:1000
 CMD ["python","/probe.py"]
