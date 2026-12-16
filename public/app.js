@@ -67,12 +67,12 @@ const art = (g) =>
 const date = (t) => new Date(t).toLocaleDateString("zh-CN");
 async function boot() {
   me = await api("me");
-  if (route === "create" && !me.user) {
-    location.replace("/login");
+  if (["studio","create"].includes(route) && !me.user) {
+    location.replace(route==="studio" ? "/login?back="+encodeURIComponent(url) : "/login");
     return;
   }
   $("nav").innerHTML =
-    `${logo}<a class="navlink ${route ? "" : "active"}" href="/">发现游戏</a>${me.user ? '<a class="navlink" href="/create#history">我的作品</a>' : ""}<div class="spacer"></div>
+    `${logo}<a class="navlink ${route ? "" : "active"}" href="/">发现游戏</a>${me.user ? `<a class="navlink studioLink ${route==="studio"?"active":""}" href="/studio">工作台</a>` : ""}<div class="spacer"></div>
  <a href="/create" class="btn primary small">${icon("plus")}创作游戏</a>${me.user ? `<span class="user">${esc(me.user.name)}</span><button id="logout" class="plain">退出</button>` : '<a href="/login" class="btn outline small">登录</a>'}`;
   if (me.user)
     $("#logout").onclick = async () => {
@@ -81,6 +81,10 @@ async function boot() {
     };
   if (auth) login();
   else if (route === "create") await create();
+  else if (route === "studio") {
+    const {openStudio} = await import("/studio.js");
+    await openStudio({api,main,esc,art,icon,mount,warn,id});
+  }
   else if (route === "play") await play();
   else await home();
 }
@@ -322,6 +326,8 @@ async function home() {
 }
 function login() {
   const reg = route === "register";
+  const requestPath = new URLSearchParams(location.search).get("back");
+  const returnTo = /^\/(studio|play)(\/[a-f0-9-]{36})?$/.test(requestPath) ? requestPath : "";
   const back = new URLSearchParams(location.search).get("home");
   const target = /^(saved|(?:comments-)?[a-f0-9-]{36})$/.test(back) ? back : "";
   main.innerHTML = `<div class="panel auth"><div class="banner">${art({ cover: 2 })}</div><form>
@@ -329,12 +335,12 @@ function login() {
  <label>邮箱<input required type="email" name="email" placeholder="you@example.com"></label>
  <label>密码<input type="password" required minlength="8" maxlength="128" name="password" placeholder="至少 8 位"></label>
  <button class="primary">${reg ? (target ? "注册并返回首页" : "注册并开始创作") : "登录"} ${icon("arrow")}</button>
- <a href="/${reg ? "login" : "register"}${target ? "?home="+target : ""}">${reg ? "已有账号？登录" : "没有账号？立即注册"}</a></form></div>`;
+ <a href="/${reg ? "login" : "register"}${target ? "?home="+target : returnTo ? "?back="+encodeURIComponent(returnTo) : ""}">${reg ? "已有账号？登录" : "没有账号？立即注册"}</a></form></div>`;
   $("form").onsubmit = async (e) => {
     e.preventDefault();
     try {
       await api(route, Object.fromEntries(new FormData(e.target)));
-      location.href = target ? "/#"+target : "/create";
+      location.href = target ? "/#"+target : returnTo || "/create";
     } catch (e) {
       warn(e);
     }
@@ -506,17 +512,42 @@ async function create() {
  <textarea name="prompt" maxlength="1000" required placeholder="例如，做一个《极光之旅》，让企鹅在 40 秒内接住 12 颗冰晶。"></textarea>
  <div id="ideas">${["打砖块", "贪吃蛇", "自由挑战", "经营咖啡店"].map((s, i) => `<button type="button" class="chip" data-idea="${i}">${s}</button>`).join("")}</div>
  ${artControls(local)}
- <button class="primary" id="generate">${icon("spark")}生成游戏</button></form>
+ <button class="primary" id="generate">${icon("spark")}生成游戏</button>
+ <div id="noteBar"><button type="button" class="chip" id="saveNote">保存创意草稿</button><span role="status"></span>
+ <a href="/studio#notes">我的草稿</a></div></form>
  <section class="panel pad" id="history"><h3>我的作品</h3><div id="past"></div></section></aside>
  <section class="panel pad result"><div id="status"></div><div id="viewer"></div><div id="logs"></div></section></div>`;
   const file = $("input[type=file]"),
     prompt = $("textarea");
   const visuals = setupArt(local);
-  let uploadRun = 0;
+  let uploadRun = 0, note = null;
+  const query = new URLSearchParams(location.search);
+  const setNote = data => {
+    note = data;
+    $("#saveNote").textContent = note ? "更新创意草稿" : "保存创意草稿";
+    $("#noteBar span").textContent = "";
+  };
+  $("#saveNote").onclick = async e=>{
+    const b=e.currentTarget;
+    if ($("#generate").disabled) return warn("请等待素材或生成任务完成");
+    b.disabled=true;
+    const current=active;
+    try {
+      const saved=await api("notes",{id:note?.id,revision:note?.revision,prompt:prompt.value,asset,parent,art:visuals.request()});
+      if (current===active) {
+        setNote(saved);
+        $("#noteBar span").textContent="草稿已保存";
+        window.history.replaceState(null,"","/create?note="+saved.id);
+      }
+    } catch(error){warn(error);}
+    finally { b.disabled=false; }
+  };
   let asset = null,
     active = null, parent = null;
   $("#new").onclick = () => {
     clearTimeout(timer);
+    setNote(null);
+    window.history.replaceState(null,"","/create?new=1");
     active = parent = null;
     file.disabled = $("#clear").disabled = false;
     $("#chat").innerHTML = $("#logs").innerHTML = $("#status").innerHTML = "";
@@ -598,7 +629,11 @@ async function create() {
     clearTimeout(timer);
     const changed = tid !== active;
     active = tid;
-    if (changed) $("#viewer").innerHTML = "";
+    if (changed) {
+      setNote(null);
+      $("#viewer").innerHTML = "";
+      window.history.replaceState(null,"","/create?task="+tid);
+    }
     const t = await api("tasks/" + tid);
     if (active !== tid) return;
     const done = t.state === "succeeded", failed = t.state === "failed";
@@ -633,7 +668,7 @@ async function create() {
       `<div class="row"><h3>${esc(t.step)}</h3><div class="spacer"></div><small>V${last.turn} · ${done ? "已完成" : failed ? "未通过" : "生成中"}</small></div>
       ${t.workflow ? planSummary(t.workflow) : `<div class="steps">${steps.map((s,k)=>`<span class="${done || k<i ? "ok" : k===i ? "now" : ""}">${s}</span>`).join("")}</div>`}`;
     $("#logs").innerHTML = artReport(t.art) + qualityReport(t.evaluation) +
-      `<h4>生成记录 · ${t.mode === "local" ? "本地规则 · 无模型费用" : "模型"}</h4>${meter}` +
+      `<h4>生成记录 · ${t.mode === "local" ? "本地规则 · 无模型费用" : t.mode==="studio" ? "工作台 · 无模型费用" : "模型"}</h4>${meter}` +
       t.logs
         .map(
           (l) =>
@@ -645,7 +680,7 @@ async function create() {
         : "");
     if (t.state === "succeeded") {
       $("#viewer").innerHTML =
-        `<div class="stage"></div><div class="row"><a class="btn outline" href="/play/${tid}">独立预览</a><div class="spacer"></div>${t.published ? '<a href="/">已发布 · 返回首页</a>' : '<button class="primary" id="publish" disabled>发布到首页</button>'}</div>`;
+        `<div class="stage"></div><div class="row release"><a class="btn outline" href="/play/${tid}">独立预览</a><a class="studioLink" href="/studio/${tid}">参数与版本</a><div class="spacer"></div>${t.published ? '<a href="/">已发布 · 返回首页</a>' : '<button class="primary" id="publish" disabled>发布到首页</button>'}</div>`;
       const button = $("#publish");
       mount(tid, $(".stage"), () => {
         if (button) button.disabled = false;
@@ -683,7 +718,16 @@ async function create() {
   $("#viewer").innerHTML =
     `<div class="empty"><div class="banner">${art({ cover: 1 })}</div><h2>游戏预览</h2><p>写下创意，生成后可以在这里试玩和发布。</p></div>`;
   const tasks = await history();
-  if (tasks.length) await watch(tasks[0].id, true);
+  if (query.has("note")) {
+    const draft=await api("notes/"+encodeURIComponent(query.get("note")));
+    if (draft.parent) await watch(draft.parent,true);
+    prompt.value=draft.prompt;
+    restoreArt(draft.art,draft.asset);
+    setNote(draft);
+    window.history.replaceState(null,"","/create?note="+draft.id);
+  } else if (query.has("task")) await watch(encodeURIComponent(query.get("task")),true);
+  else if (query.has("new")) $("#new").click();
+  else if (tasks.length) await watch(tasks[0].id, true);
   if (location.hash) $("#history").scrollIntoView();
 }
 async function mount(id, box, loaded) {
@@ -740,8 +784,20 @@ async function play() {
  <div class="stage"></div><div class="row"><h2>${esc(g.title)}</h2><div class="spacer"></div>
  <button class="outline" id="restart">重新开始</button><button class="outline" id="full">${icon("expand")} 全屏</button></div>
  <p>${esc(g.author)} · ${esc(g.tags)} · ${g.plays} 次游玩</p><p>${esc(g.description)}</p>
+ <div class="row release">${g.remixable ? '<button class="primary small" id="remixGame">Remix 此游戏</button>' : ""}
+ ${g.owner===me.user?.id ? `<a class="studioLink" href="/studio/${g.id}">管理版本</a>` : ""}
+ ${g.origin ? `<span>Remix 自 ${esc(g.origin.author)} 的 ${g.origin.id ? `<a class="studioLink" href="/play/${g.origin.id}">${esc(g.origin.title)}</a>` : esc(g.origin.title)}</span>` : ""}</div>
  <a class="source" href="${esc(me.origin + "/" + g.manifest)}" target="_blank" rel="noreferrer">查看远端游戏清单 ↗</a></div>`;
   const box = $(".stage");
+  if ($("#remixGame")) $("#remixGame").onclick = async e=>{
+    if (!me.user) {location.href="/login?back="+encodeURIComponent(url);return;}
+    const b=e.currentTarget;
+    b.disabled=true;
+    try {
+      const copy=await api("studio/"+g.id+"/versions",{kind:"remix"});
+      location.href="/studio/"+copy.id;
+    } catch(error){warn(error);b.disabled=false;}
+  };
   $("#restart").onclick = () => mount(id, box);
   $("#full").onclick = () => box.requestFullscreen().catch(warn);
   mount(id, box, () => api("games/" + id + "/play", {}).catch(warn));

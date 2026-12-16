@@ -1,0 +1,84 @@
+.workspace {padding-bottom:60px}
+.workspace :is(h1,h3,p) {margin:0;overflow-wrap:anywhere}
+.workspace h1 {font-size:clamp(23px,3.1vw,32px);letter-spacing:-.04em;line-height:1.3}
+.workspace p,.projectInfo div,.workspace time {color:#686877;font-size:14px}
+.workspace p {margin:8px 0}
+.workspace time {font-size:12px}
+.workspace .row,.play .row {flex-wrap:wrap}
+.studioTitle,.projectTools {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0 24px}
+.studioTitle>div:first-child {min-width:0;flex:1 1 290px}
+#projectTabs {display:flex;gap:4px;flex-wrap:wrap}
+#projectTabs button {padding:8px 12px;font-size:14px;color:#59596a;background:none}
+#projectTabs span {font-size:12px;opacity:.82}
+#projectTabs button[aria-pressed=true] {background:#242433;color:white}
+.workspace .search {width:min(240px,100%)}
+#projectGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.projectCard,.noteCard {transition:box-shadow .2s}
+.projectCard:hover {box-shadow:0 10px 28px #26263812}
+.projectCover {position:relative;aspect-ratio:2.25;overflow:hidden}
+.projectCard:hover .art {transform:scale(1.035)}
+.projectCover>div:last-child {position:absolute;top:14px;left:14px;display:flex;gap:6px}
+.workspace .tag {font-size:12px;padding:4px 9px;border-radius:8px;color:#4335a0;background:#eeebff;white-space:nowrap;display:inline-block;font-weight:650}
+.workspace .tag.live {color:#11644e;background:#e2f6ee}
+.workspace .tag.running,.workspace .tag.pending {color:#854310;background:#fff0d9}
+.workspace .tag.failed {color:#9f291c;background:#ffe8e4}
+.workspace .tag.succeeded {color:#4f5264;background:#f1f2f7}
+.workspace .blank {grid-column:1/-1;padding:70px 10px;display:grid;justify-items:center;gap:16px}
+.projectInfo,.workspacePad,.noteCard {padding:20px}
+.projectInfo h3 {margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.projectInfo .row {margin-top:16px}
+.noteCard {display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.noteCard p {display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;color:var(--ink);font-size:16px}
+.noteCard time {margin-top:auto}
+.noteCard .row {justify-content:space-between;width:100%;margin-top:6px}
+.workGrid {display:grid;grid-template-columns:minmax(0,1.75fr) minmax(335px,1fr);gap:20px}
+.workColumn {display:flex;flex-direction:column;gap:18px;min-width:0}
+.workspacePad h3 {font-size:17px}
+#revisionList {position:relative;max-height:300px;overflow:auto;margin-top:12px}
+#revisionList a {display:block;padding:12px 14px;font-size:13px;border-left:3px solid var(--line);border-radius:0 10px 10px 0;color:#636375}
+#revisionList a[aria-current] {border-color:var(--orange);background:#fff2ec}
+#revisionList a:hover {background:#f6f6fa}
+#revisionList a>span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:6px 0 3px}
+#revisionList strong,#revisionList b {color:var(--ink)}
+#revisionList b {font-size:15px}
+.release {margin:16px 0}
+.shareToggle,.waveToggle {display:flex;align-items:center;gap:6px;font-size:13px}
+.workspace input[type=checkbox] {width:16px;height:16px;accent-color:var(--orange);margin:0;flex:none}
+.paramGrid {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0}
+.paramGrid label {font-size:13px;color:#545467;font-weight:600}
+.paramGrid .wide {grid-column:1/-1}
+.paramGrid select,.paramGrid input:not([type=checkbox]) {display:block;width:100%;min-width:0;border:1px solid #dddde6;color:var(--ink);font-size:14px;border-radius:9px;height:40px;padding:7px 10px;margin-top:5px;background:white}
+#saveVersion {width:100%;margin-top:6px}
+#compare table {width:100%;font-size:14px;border-collapse:collapse;table-layout:fixed;text-align:left;overflow-wrap:anywhere}
+#compare th,#compare td {border-top:1px solid var(--line);padding:11px 6px}
+#compare th:first-child {width:24%}
+#compare td:last-child {color:#a23c16;font-weight:600}
+#compare td:nth-child(2) {color:#686877}
+#noteBar {display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:8px;flex-wrap:wrap}
+#noteBar a,.studioLink {font-size:13px;color:#a23c16;font-weight:600}
+#noteBar span {font-size:12px;color:#176445}
+#remixGame {margin-top:2px}
+@media(max-width:980px){
+  .workGrid {grid-template-columns:1fr}
+  #projectGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .workspace .search {width:100%}
+}
+@media(max-width:720px){
+  #projectGrid {grid-template-columns:1fr;gap:14px}
+  .workspacePad {padding:14px}
+  .studioTitle {margin:12px 0 18px}
+  #projectTabs button {padding:7px 8px;font-size:13px}
+  .release .small {padding:8px;font-size:12px}
+  .release .spacer {display:none}
+  nav .navlink.studioLink {display:inline-flex;white-space:nowrap;font-size:13px}
+  nav .studioLink.active:after {display:none}
+  nav:has(.studioLink) .user {display:none}
+  nav:has(.studioLink) {gap:8px}
+  nav:has(.studioLink) .logo {margin-right:0}
+  nav:has(.studioLink) .small svg {display:none}
+}
+@media(max-width:385px){
+  nav:has(.studioLink) .logo svg {display:none}
+  nav:has(.studioLink) .logo {font-size:16px}
+  nav:has(.studioLink) .small {font-size:12px;padding:7px}
+}

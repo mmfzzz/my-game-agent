@@ -36,6 +36,16 @@ CREATE TABLE IF NOT EXISTS game_history(
     visits INTEGER NOT NULL, PRIMARY KEY(owner,game));
 CREATE TABLE IF NOT EXISTS versions(game TEXT REFERENCES games, version INTEGER, manifest TEXT, spec TEXT, PRIMARY KEY(game,version));
 CREATE TABLE IF NOT EXISTS revisions(task TEXT PRIMARY KEY REFERENCES tasks, parent TEXT REFERENCES tasks, root TEXT, turn INTEGER);
+CREATE INDEX IF NOT EXISTS revisions_root ON revisions(root,turn);
+CREATE TABLE IF NOT EXISTS project_settings(root TEXT PRIMARY KEY REFERENCES tasks, archived INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS remix_permissions(game TEXT PRIMARY KEY REFERENCES games, enabled INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS studio_ops(
+    task TEXT PRIMARY KEY REFERENCES tasks, kind TEXT NOT NULL, source TEXT NOT NULL,
+    build INTEGER NOT NULL, changes TEXT NOT NULL, FOREIGN KEY(source,build) REFERENCES versions(game,version));
+CREATE TABLE IF NOT EXISTS studio_notes(
+    id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users,prompt TEXT NOT NULL,
+    parent TEXT REFERENCES tasks,asset TEXT REFERENCES assets,art TEXT NOT NULL,updated INTEGER,revision INTEGER);
+CREATE INDEX IF NOT EXISTS studio_notes_owner ON studio_notes(owner,updated);
 CREATE TABLE IF NOT EXISTS usage(task TEXT REFERENCES tasks, role TEXT, model TEXT, incoming INTEGER, outgoing INTEGER, usd REAL, at INTEGER);
 CREATE INDEX IF NOT EXISTS usage_by_task ON usage(task);
 CREATE TABLE IF NOT EXISTS checks(task TEXT REFERENCES tasks, attempt INTEGER, passed INTEGER, report TEXT, at INTEGER);
