@@ -51,7 +51,7 @@ def publish(conn, tid, owner):
     ).rowcount
 
 
-def compile_level(spec: Spec, actor, seed):
+def instructions(spec):
     if spec.rule == "workshop":
         goal = f"{spec.seconds} 秒内完成 {spec.target} 笔订单"
     elif spec.rule in ("hunt", "catch"):
@@ -63,11 +63,15 @@ def compile_level(spec: Spec, actor, seed):
     else:
         goal = f"避开障碍，坚持 {spec.seconds} 秒"
     controls = {"workshop": "点击操作卡片或按数字键制作与交付", "arena": "方向键或拖动，自由移动", "snake": "方向键或滑动转向，穿墙循环，避免碰到尾巴", "jump": "空格或点击跳跃，可二段跳", "hunt": "方向键或拖动，自由移动"}
+    return dict(goal=goal, controls=controls.get(spec.rule, "左右键或横向拖动"))
+
+
+def compile_level(spec: Spec, actor, seed):
     events = []
     for i in range(spec.seconds * 3):
         digest = hashlib.sha256(f"{seed}{i}".encode()).digest()
         events.append([byte / 255 for byte in digest[:3]])
-    return dict(**spec.model_dump(), goal=goal, controls=controls.get(spec.rule, "左右键或横向拖动"),
+    return dict(**spec.model_dump(), **instructions(spec),
                 asset=actor, seed=seed, events=events)
 
 

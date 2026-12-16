@@ -60,13 +60,20 @@ def projects(owner):
         sum(published IS NOT NULL) OVER(PARTITION BY root) live,
         sum(state='succeeded' AND published IS NULL) OVER(PARTITION BY root) drafts,
         sum(state IN ('pending','running')) OVER(PARTITION BY root) busy,
+        first_value(id) OVER(PARTITION BY root ORDER BY published IS NULL,seq DESC) release_id,
+        first_value(id) OVER(PARTITION BY root ORDER BY (state='succeeded' AND published IS NULL) DESC,seq DESC) draft_id,
         first_value(title) OVER(PARTITION BY root ORDER BY title IS NULL,seq DESC) last_title,
         first_value(cover) OVER(PARTITION BY root ORDER BY title IS NULL,seq DESC) last_cover
         FROM items
-    ) SELECT i.id,i.root,i.created,i.state,i.total,i.live,i.drafts,i.busy,i.visits,
+    ) SELECT i.id,i.root,i.created,i.state,i.total,i.live,i.drafts,i.busy,i.visits,i.published,
+      d.id draft_id,d.title draft_title,d.cover draft_cover,d.created draft_time,
+      l.id release_id,l.title release_title,l.cover release_cover,l.created release_time,
       coalesce(i.last_title,substr(i.prompt,1,60)) title,coalesce(i.last_cover,2) cover,
       coalesce(p.archived,0) archived, o.kind='remix' remix
-      FROM ranked i LEFT JOIN project_settings p ON p.root=i.root
+      FROM ranked i
+      LEFT JOIN items d ON d.id=i.draft_id AND i.drafts>0
+      LEFT JOIN items l ON l.id=i.release_id AND i.live>0
+      LEFT JOIN project_settings p ON p.root=i.root
       LEFT JOIN studio_ops o ON o.task=i.root WHERE i.pos=1 ORDER BY i.seq DESC""",owner)
     notes = db.rows("SELECT id,prompt,updated,revision FROM studio_notes WHERE owner=? ORDER BY updated DESC",owner)
     return dict(projects=rows,notes=notes)
@@ -156,7 +163,7 @@ def enqueue(owner,tid,body):
         raise HTTPException(400,"不支持的版本操作")
     with db.connect(write=True) as conn:
         row = source(conn,tid,owner,kind=="remix")
-        if "build" in body and row["version"]!=body["build"]:
+        if "build" in body and (type(body["build"]) is not int or row["version"]!=body["build"]):
             raise HTTPException(409,"源版本已重新构建，请刷新")
         if conn.execute("""SELECT count(*) FROM tasks WHERE owner=? AND state IN ('pending','running')""",
                         (owner,)).fetchone()[0]>=3:
@@ -240,15 +247,19 @@ def build_variant(task,review,log):
                 game[key] = level[key]
         files = worker.candidate(game,program.compile(spec.rule),files)
         level = game
+    original = db.one("SELECT document FROM evaluations WHERE task=?",op["source"])
+    if original and op["kind"]!="remix":
+        # Carry mechanism tests forward without importing private prompt/analysis.
+        review.doc["effects"] = json.loads(original["document"]).get("effects",[])
     review.align(spec,Mission(stages=len(snapshot.get("phases") or [None])))
     checks = audit(review.doc,level,program)
     if not all(c["passed"] for c in checks):
         raise PlanError("版本与参数不符")
     log("Tester","独立试玩新草稿，保留选定参数")
-    verdict = worker.check_browser(files)
+    verdict = worker.check_browser(files,review.doc["effects"])
     metrics = verdict.get("metrics",{})
     if verdict["ok"]:
-        worker.verify_metrics(metrics,[])
+        worker.verify_metrics(metrics,review.doc["effects"])
     db.execute("INSERT INTO checks VALUES(?,?,?,?,?)",tid,1,int(verdict["ok"]),verdict["report"],db.now())
     review.record(1,"pass" if verdict["ok"] else "runtime",verdict["report"],checks,metrics,"")
     if not verdict["ok"]:
@@ -257,6 +268,7 @@ def build_variant(task,review,log):
     # A restore retains byte-identical files, including the original in-game seed.
     key = worker.bundle(dict(level,seed=tid),files,log)
     return spec,level,program,key
+
 
 def note(owner,nid):
     row = db.one("SELECT * FROM studio_notes WHERE id=? AND owner=?",nid,owner)

@@ -41,9 +41,13 @@ flowchart LR
 | logs | 每行对应 task、agent、detail、at，按写入顺序回放 |
 | games | 成功任务 ID 同时是游戏 ID。published 为空表示草稿，非空为发布时间。保存作者、标题、简介、标签、封面索引与加载次数 |
 | versions | 联合主键 game 与 version。保存 manifest 对象键和通过校验的规格。同一任务使用最高构建版本，修改创意单独创建任务 |
-| revisions | task 指向 parent 和 root，turn 为对话轮次。分支独立，不覆盖已发布作品 |
+| revisions | task 指向 parent 和 root，turn 为创建顺序编号，parent 指向实际来源。分支独立，不覆盖已发布作品 |
 | evaluations | 按任务保存需求、规格调整、各轮检查结果及试玩证据，旧任务可为空 |
 | model_budget | 发起请求前原子占用额度，单任务上限 6 次，含并行和失败请求 |
+| studio_ops | 关联参数编辑、版本恢复和 Remix 的源任务、构建号、操作及参数变更 |
+| remix_permissions | 按游戏控制其他账号的再创作权限 |
+| project_settings | 按根任务记录归档状态 |
+| studio_notes | 账号隔离的创意草稿，保存文字、素材引用、父版本及修订号 |
 | checks | 记录每次逻辑检查与浏览器验收结果 |
 | usage | 按 task、role、model 保存返回的输入量、输出量与美元估算，可为空 |
 
@@ -59,7 +63,7 @@ flowchart LR
 | GET /api/assets | 本人的视觉素材，before 游标翻页，每页最多 24 项 |
 | GET /api/assets/:id/preview | 仅本人可读取的 PNG 预览 |
 | POST /api/tasks | prompt、可选 parent、asset 与 [art](v23.md)。父任务要求本人拥有且已成功，省略 asset 沿用，显式 null 移除，返回任务 id |
-| GET /api/tasks、/api/tasks/:id | 本人最近 30 个任务，或单任务及 logs、manifest、published、conversation、checks、usage、workflow、evaluation、art |
+| GET /api/tasks、/api/tasks/:id | 本人最近 30 个未归档任务，或单任务及 logs、manifest、published、conversation、checks、usage、workflow、evaluation、art |
 | POST /api/games/:id/publish | 仅作者可将成功产物从草稿变为公开。重复请求返回 409 |
 | GET /api/games、/api/games/:id | 公开列表，或单作品信息。详情只向作者额外开放其草稿 |
 | POST /api/games/:id/play | 收到 ready 后记录已发布作品的加载次数，非去重人数 |
@@ -87,6 +91,14 @@ SQLite 在启动时增量创建三张表。旧作品无需重新生成，旧版�
 GET /api/games 仍按发布时间返回完整列表，附带 likes、comments、liked、saved、rank、reason。rank 从 0 开始，前 3 名用于顶部轮播。每款历史作品按收藏 5、点赞 3、是否评论 2、成功加载次数最多 3 分加权。相同玩法乘 4、主题乘 3、作者乘 2、相近玩法类别乘 1。计算候选作品时扣除自身贡献，优先展示有相关性的作品，同组优先未互动作品，再按相似度、社区热度和发布时间排序。热度由全站游玩数、点赞数和评论数计算。取消互动或删除最后一条评论后，相关权重随下一次请求更新。推荐不调用模型。
 
 此实现适合小型目录。大规模上线前可引入分页、互动汇总缓存、时间衰减和评论举报审核。
+
+## V2.5 公开社区
+
+[社区接口与数据边界](v25.md) 说明创作者资料、关注关系、作品详情和三种全站榜单。SQLite 的 profiles 表保存简介和头像，用户昵称由 users 统一提供。follows 表按关注者和作者联合去重。公开页面使用已发布作品的指定字段，详情页另外查询当前登录用户本人的互动状态。首页推荐与社区榜单各自排序，榜单不使用个人收藏或浏览记录。
+
+## V2.4 创作工作台
+
+[工作台版本、授权与接口说明](v24.md) 介绍基于 revisions 的作品分组、不可覆盖的创作版本、参数编辑、独立创意草稿与 Remix。所有新表均由启动时的 SQLite 初始化自动创建。
 
 ## V2.2 需求验收和自动试玩
 

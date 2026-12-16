@@ -1,0 +1,165 @@
+/* Community navigation and entry points */
+nav .user {display:block;white-space:nowrap;color:#525262;font-weight:650}
+.user b {display:none}
+.creatorLink:hover,.detailLink:hover,.comment a:hover,.user:hover,.rankTitle:hover {color:var(--orange)}
+.tile>.card .info {padding-bottom:0}
+.tile>.card .info p {margin-bottom:8px}
+.tile>.by {padding:0 18px 12px;gap:10px}
+.by .creatorLink {min-width:0}
+.by b {flex-shrink:0}
+.by span,.rankTitle,.rankInfo div {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.detailLink {font-weight:700;gap:0;color:#343446;flex-shrink:0;padding:4px 0}
+.detailLink svg,.crumb svg {width:15px}
+.comment .row {flex-wrap:wrap}
+.social {max-width:1080px;margin:auto;overflow-wrap:anywhere}
+.social h1 {font-size:clamp(25px,3vw,34px);letter-spacing:-.04em;line-height:1.3}
+.social p,.social time,.rankInfo div,.crumb {font-size:14px;color:#666779}
+.social .emptyFeed a,.profileStats a,.guide a {color:#c23d18;font-weight:650}
+.social .row {min-width:0}
+.socialTabs {gap:28px}
+.socialTabs a {position:relative;color:#696a79;font-size:17px;font-weight:700;padding:9px 0}
+.socialTabs a[aria-current] {color:var(--ink)}
+.socialTabs a[aria-current]:after {position:absolute;content:"";background:var(--orange);height:3px;bottom:0;left:0;right:0;border-radius:3px}
+.socialTabs span {font-size:13px;font-weight:500}
+#nextPage {margin:24px auto}
+#nextPage[hidden] {display:none}
+.numbers {gap:18px;color:#666779;font-size:14px;font-variant-numeric:tabular-nums}
+.numbers span {display:flex;align-items:center;gap:5px}
+.numbers svg {width:16px}
+.numbers span:first-child svg {width:13px}
+/* Profile */
+.portrait {width:46px;height:46px;display:grid;place-items:center;flex-shrink:0;border-radius:50%;color:#ed5528;background:#ffe8d8}
+.portrait svg {width:72%}
+.palette1 {background:#d7f2ff;color:#1472bc}
+.palette2 {background:#ece5ff;color:#7444c7}
+.palette3 {background:#daf4de;color:#189661}
+.palette4 {background:#ffdeee;color:#cf437f}
+.palette5 {background:#d9faf8;color:#148594}
+.profileCover {height:clamp(120px,15vw,190px);position:relative;background:#252238;overflow:hidden}
+.profileCover .art {aspect-ratio:2.05;inset:50% 0 auto;transform:translateY(-50%)}
+.profileBody {padding:0 32px 26px;position:relative}
+.profileBody>.row:first-child {min-height:72px}
+.profileBody .portrait {width:110px;height:110px;margin-top:-56px;border:5px solid white}
+.profileBody h1 {margin:8px 0}
+.bio {white-space:pre-line;max-width:720px}
+.profileStats {margin-top:16px;gap:22px;font-size:14px;color:#626376;flex-wrap:wrap}
+.profileStats b {font-size:19px;color:var(--ink)}
+.profileTop+.socialTabs {margin:20px 0}
+.identity {gap:12px}
+.person {padding:20px}
+.person .bio:not(:empty) {margin-top:14px}
+#follow {color:white;background:var(--orange);flex-shrink:0}
+#follow[aria-pressed=true] {color:#575767;background:#f0f0f5}
+#editProfile {width:min(92%,480px);padding:24px;border:0;border-radius:22px;color:inherit}
+#editProfile::backdrop {background:#18152994}
+#editProfile form {display:grid;gap:16px}
+#editProfile label {margin:0}
+#editProfile fieldset {border:none;padding:0;margin:0;min-width:0}
+#editProfile fieldset .row {justify-content:space-between;margin-top:12px}
+#editProfile fieldset label {position:relative;cursor:pointer}
+#editProfile .portrait {width:clamp(30px,10vw,46px);height:auto;aspect-ratio:1}
+#editProfile input[type=radio] {position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+#editProfile input:checked+.portrait {outline:2px solid var(--orange);outline-offset:3px}
+#editProfile input:focus-visible+.portrait {box-shadow:0 0 0 7px #c8dfff}
+#editProfile textarea {height:106px;resize:vertical}
+#editProfile [role=alert] {color:#bd3218}
+#editProfile [role=alert]:empty {display:none}
+/* Chart */
+.chartTitle {gap:12px;margin:10px 0 18px}
+.chartTools {justify-content:space-between;flex-wrap:wrap;gap:14px}
+.rule {margin:16px 0 20px}
+.standing {display:grid;grid-template-columns:54px 146px minmax(0,1fr) minmax(145px,auto) 108px auto;gap:22px;align-items:center;padding:18px 24px}
+.standing+.standing {border-top:1px solid var(--line)}
+.standing:hover {background:#fffaf6}
+.place {font:bold 22px/1.8 ui-monospace,monospace;color:#828294;text-align:center;letter-spacing:-1px}
+.place:is([data-place="1"],[data-place="2"],[data-place="3"]) {background:#fff0c1;color:#a65600;border-radius:12px}
+.place[data-place="2"] {background:#eaf0fa;color:#4c6081}
+.place[data-place="3"] {background:#ffe5d4;color:#9a4b22}
+.rankCover {display:block;position:relative;aspect-ratio:1.9;overflow:hidden;border-radius:12px}
+.rankTitle {display:block;font-size:19px;font-weight:750;margin-bottom:4px}
+.metric {text-align:right;color:var(--muted);font-size:12px}
+.metric b {display:block;color:#ca421e;font-size:18px;font-variant-numeric:tabular-nums}
+.quickPlay {color:#ca421e;border-color:#ffd2bd}
+.quickPlay svg {width:15px}
+/* Game details */
+.crumb {margin-bottom:18px}
+.detailTop {display:grid;grid-template-columns:1.5fr 1fr}
+.detailArt {position:relative;overflow:hidden}
+.detailBody {padding:26px 30px;min-width:0}
+.detailBody time {margin-left:auto;font-size:13px}
+.detailBody h1 {margin:14px 0 6px}
+.creatorBar {margin:20px 0;justify-content:space-between;padding-top:18px;border-top:1px solid var(--line)}
+.gameButtons .btn {flex:1}
+.reactions {margin-top:14px;justify-content:space-between}
+.reactions button {color:#565768;border:none;padding:8px}
+.reactions [aria-pressed=true] {color:#cf401f}
+.reactions [aria-pressed=true] svg {fill:currentColor}
+.detailGrid {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:22px;align-items:start;margin-top:22px}
+.guide,.suggestions {padding:22px 24px}
+.guide p {margin-top:12px;color:#505263}
+.guide b {margin-right:20px;color:#303043}
+.suggestions .row {margin-top:18px;gap:14px}
+.suggestions .rankCover {width:36%;flex-shrink:0}
+.suggestions p {font-size:13px;margin-top:4px}
+.discussionInline {margin-top:22px}
+.discussionInline .thread {max-height:none}
+.discussionInline #composer {border:0;padding-bottom:0}
+.discussionInline #composer a {width:fit-content}
+@media(max-width:1000px) {
+  nav .user b {display:block;font-size:13px}
+  nav .user span {display:none}
+  .standing {grid-template-columns:42px 116px minmax(0,1fr) auto 98px auto;gap:14px;padding:16px}
+  .standing .numbers {gap:9px}
+  .detailTop {grid-template-columns:1.2fr 1fr}
+  .detailBody {padding:20px}
+  .detailArt .art {left:50%;width:640px;transform:translateX(-50%)}
+}
+@media(max-width:810px) {
+  nav {font-size:13px}
+  nav .logo {font-size:20px}
+  nav .small {font-size:13px;padding:8px 12px}
+  .standing {grid-template-columns:38px 100px minmax(0,1fr) auto auto;gap:12px}
+  .standing .numbers {display:none}
+  .detailTop,.detailGrid {display:block}
+  .detailArt {aspect-ratio:2}
+  .detailArt .art {inset:0;width:auto;transform:none}
+  .suggestions {margin-top:20px}
+}
+@media(max-width:720px) {
+  nav,nav:has(.studioLink) {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:auto;gap:12px 0;padding:12px 0}
+  nav .spacer {display:none}
+  nav .logo {grid-row:1;grid-column:1/7}
+  nav .btn.primary {grid-row:1;grid-column:7/11;justify-self:end;white-space:nowrap}
+  nav .btn.outline,nav #logout {grid-row:1;grid-column:11/13;justify-self:end;padding:7px}
+  nav .navlink,nav .navlink.studioLink,nav:has(.studioLink) .user {display:block;grid-row:2;grid-column:span 3;text-align:center;font-size:14px;padding:5px 0}
+  nav:not(:has(.user)) .navlink {grid-column:span 6}
+  nav .active:after,nav .studioLink.active:after {display:block;bottom:-7px;inset-inline:30%}
+  nav .user b {font-size:14px}
+  nav .logo {margin-right:0}
+  .chartTools .outline {padding:8px}
+  .socialTabs {gap:20px}
+  .socialTabs a {font-size:15px}
+  .profileBody {padding:0 18px 20px}
+  .profileBody .portrait {width:85px;height:85px;margin-top:-35px}
+  .profileBody .small {padding:9px 11px}
+  .profileStats {gap:12px}
+  .profileBody h1 {margin-top:0}
+}
+@media(max-width:580px) {
+  .standing {grid-template-columns:29px 76px minmax(0,1fr) auto;gap:9px;padding:14px 10px}
+  .standing .quickPlay {display:none}
+  .rankCover {aspect-ratio:1.45;border-radius:8px}
+  .rankTitle,.place {font-size:15px}
+  .rankInfo div,.metric {font-size:12px}
+  .metric b {font-size:13px}
+  .chartTitle {margin:0 0 10px}
+  .socialTabs {gap:14px}
+  .socialTabs span {font-size:11px}
+  .guide,.suggestions,.detailBody {padding:18px 16px}
+  .detailGrid,.discussionInline,.suggestions {margin-top:16px}
+  .social .discussionHead,.social #composer {padding:16px}
+  .social #composer {padding-bottom:0}
+  .gameButtons>* {padding:12px}
+  .social .reactions {gap:0}
+  .reactions button {padding:8px 4px}
+}

@@ -104,7 +104,7 @@ def comments(gid, viewer, before):
         raise HTTPException(400, "无效评论位置")
     with db.connect() as conn:
         require_public(conn, gid)
-        rows = conn.execute("""SELECT c.id, u.name AS author, c.created, c.body, c.owner=? AS mine
+        rows = conn.execute("""SELECT c.id, c.owner, u.name AS author, c.created, c.body, c.owner=? AS mine
                              FROM game_comments c JOIN users u ON u.id=c.owner
                              WHERE c.game=? AND c.id<? ORDER BY c.id DESC LIMIT 21""",
                             (viewer, gid, before or 2**63 - 1)).fetchall()
