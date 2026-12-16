@@ -43,27 +43,36 @@ def probe(files):
                 return dict(ok=False, report="素材解码或首帧失败")
             frame = page.frames[1]
             frame.locator("section button").click()
-            page.keyboard.down("ArrowRight")
-            page.keyboard.press("Space")
-            for _ in range(48):
-                if errors or frame.evaluate("typeof t==='number' && t>0.36"):
-                    break
-                page.wait_for_timeout(45)
+            if frame.evaluate("level.rule === 'workshop'"):
+                frame.locator("#actions button:enabled").first.click()
+                page.wait_for_timeout(280)
+                valid = frame.evaluate("""running && elapsed>0 && state.moves===1 &&
+                    state.stock.some(n=>n>0) && state.stock.every(n=>n>=0)""")
+                if not valid:
+                    errors.append("经营游戏未启动或初始生产无效")
+                report = "Chromium · workshop · 生产操作、库存变化与时钟正常"
             else:
-                errors.append("游戏时钟停止")
-            page.keyboard.up("ArrowRight")
-            state = frame.evaluate("""() => [playing, t, x, y, hp, score, rule, counts.start,
-              document.querySelector('section').hidden, typeof respond]""")
-            running, elapsed, x, y, hp, score, rule, started, hidden, logic = state
-            if not (running and hidden and started == 1 and logic == "function" and
-                    0 <= x <= 720 and 0 <= y <= 405 and hp > 0 and score >= 0):
-                errors.append("启动、数值或画面异常")
-            if (rule == "jump" and y >= 329) or (rule != "jump" and x <= 360):
-                errors.append("键盘操作没有改变角色位置")
-            frame.evaluate("""() => { for(let i=0;i<110 && playing;i++) tick(1/60); draw() }""")
-            if page.title() == "fail":
-                errors.append("游戏循环异常")
-            report = f"Chromium · {rule} · 启动、移动、时钟及绘制正常 · {elapsed:.2f}s"
+                page.keyboard.down("ArrowRight")
+                page.keyboard.press("Space")
+                for _ in range(48):
+                    if errors or frame.evaluate("typeof t==='number' && t>0.36"):
+                        break
+                    page.wait_for_timeout(45)
+                else:
+                    errors.append("游戏时钟停止")
+                page.keyboard.up("ArrowRight")
+                state = frame.evaluate("""() => [playing, t, x, y, hp, score, rule, counts.start,
+                  document.querySelector('section').hidden, typeof respond]""")
+                running, elapsed, x, y, hp, score, rule, started, hidden, logic = state
+                if not (running and hidden and started == 1 and logic == "function" and
+                        0 <= x <= 720 and 0 <= y <= 405 and hp > 0 and score >= 0):
+                    errors.append("启动、数值或画面异常")
+                if (rule == "jump" and y >= 329) or (rule != "jump" and x <= 360):
+                    errors.append("键盘操作没有改变角色位置")
+                frame.evaluate("""() => { for(let i=0;i<110 && playing;i++) tick(1/60); draw() }""")
+                if page.title() == "fail":
+                    errors.append("游戏循环异常")
+                report = f"Chromium · {rule} · 启动、移动、时钟及绘制正常 · {elapsed:.2f}s"
         except Exception as exc:
             errors.append(str(exc).splitlines()[0][:140])
         finally:

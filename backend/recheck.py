@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from . import config, db, store, worker
 from .planner import Spec
+from .economy import Economy
 from .program import Program, enforce_timers
 
 
@@ -14,12 +15,19 @@ def recheck(tid):
     if not row:
         raise ValueError("未找到成功的生成记录")
     data = json.loads(row["spec"])
-    program = enforce_timers(Program.model_validate(data.pop("program")), row["prompt"])
+    raw = data.pop("program")
+    phases = data.pop("phases", None)
+    program = (Economy.model_validate(raw) if data["rule"] == "workshop" else
+               enforce_timers(Program.model_validate(raw), row["prompt"]))
     spec = Spec.model_validate(data)
     old = row["manifest"].rsplit("/", 1)[0]
     asset = next((name for name in json.loads(store.get(row["manifest"]))["files"] if name.startswith("actor.")), None)
     level = worker.compile_level(spec, asset, tid)
     level.update(seed=str(uuid4()), hint=program.hint)
+    if phases:
+        level["phases"] = data["phases"] = phases
+    if spec.rule == "workshop":
+        level["economy"] = program.model_dump()
     if asset:
         store.put("games/" + level["seed"] + "/" + asset, store.get(old + "/" + asset))
     files = worker.candidate(level, program.compile(spec.rule))
