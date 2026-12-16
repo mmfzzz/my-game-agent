@@ -1,0 +1,40 @@
+"""Recompile saved gameplay after compiler fixes, keeping immutable prior packages."""
+import argparse
+import json
+from uuid import uuid4
+
+from . import config, db, store, worker
+from .planner import Spec
+from .program import Program, enforce_timers
+
+
+def recheck(tid):
+    row = db.one("""SELECT t.prompt,v.version,v.spec,v.manifest FROM tasks t JOIN versions v ON t.id=v.game
+                    WHERE t.id=? AND t.state='succeeded' ORDER BY v.version DESC LIMIT 1""", tid)
+    if not row:
+        raise ValueError("未找到成功的生成记录")
+    data = json.loads(row["spec"])
+    program = enforce_timers(Program.model_validate(data.pop("program")), row["prompt"])
+    spec = Spec.model_validate(data)
+    old = row["manifest"].rsplit("/", 1)[0]
+    asset = next((name for name in json.loads(store.get(row["manifest"]))["files"] if name.startswith("actor.")), None)
+    level = worker.compile_level(spec, asset, tid)
+    level.update(seed=str(uuid4()), hint=program.hint)
+    if asset:
+        store.put("games/" + level["seed"] + "/" + asset, store.get(old + "/" + asset))
+    files = worker.candidate(level, program.compile(spec.rule))
+    verdict = worker.check_browser(files)
+    if not verdict["ok"]:
+        raise RuntimeError(verdict["report"])
+    key = worker.bundle(level, files, lambda *args: config.event("recheck", tid, *args))
+    with db.connect(write=True) as conn:
+        conn.execute("INSERT INTO versions VALUES(?,?,?,?)", (tid, row["version"] + 1, key,
+                     json.dumps(dict(**data, program=program.model_dump()), ensure_ascii=False)))
+        conn.execute("INSERT INTO logs VALUES(?,?,?,?)", (tid, "Recheck", program.hint + " · " + verdict["report"], db.now()))
+    print(key, program.hint, verdict["report"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("task")
+    recheck(parser.parse_args().task)

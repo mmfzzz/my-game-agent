@@ -1,20 +1,31 @@
+Python unittest · 本地与协议替身，包含预期失败场景
 test_accounts (test_backend.BackendTest.test_accounts) ... ok
-[worker] 085a7392-5355-4bf0-86f6-c87357062dce Reviewer seconds Input should be greater than or equal to 10，target Input should be less than or equal to 30
-[worker] 085a7392-5355-4bf0-86f6-c87357062dce Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10，target Input should be less than or equal to 30
-test_creation_and_storage (test_backend.BackendTest.test_creation_and_storage) ... ok
-test_legacy_password_and_session (test_backend.BackendTest.test_legacy_password_and_session) ... ok
-[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Planner 调用模型规划玩法
-test_model_repair_and_failure (test_backend.BackendTest.test_model_repair_and_failure) ... 127.0.0.1 - - [15/Dec/2026 20:36:37] "POST /v1/responses HTTP/1.1" 200 -
-[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Balance 复核玩法与创意的一致性，调整难度和目标
-[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Reviewer seconds Input should be greater than or equal to 10
-[worker] f26760b0-e01c-4d37-b24d-76b1008e07f5 Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10
-[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Planner 调用模型规划玩法
-[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Balance 复核玩法与创意的一致性，调整难度和目标
-[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Reviewer seconds Input should be greater than or equal to 10
-[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10
-[worker] 59132305-1e7d-42b1-ba23-f09d77382bf3 Reviewer seconds Input should be greater than or equal to 10
-ERROR:root:Task 59132305-1e7d-42b1-ba23-f09d77382bf3 failed: PlanError
+test_clock_not_collision (test_backend.BackendTest.test_clock_not_collision) ... ok
+[worker] 3f16f1bb-95e7-4239-9afd-131e2a8d0559 Reviewer 未通过 · fixture failure
+[worker] 3f16f1bb-95e7-4239-9afd-131e2a8d0559 Fixer 根据诊断重新编写事件规则并复测 · fixture failure
+[worker] 3f16f1bb-95e7-4239-9afd-131e2a8d0559 Reviewer 未通过 · fixture failure
+[worker] 3f16f1bb-95e7-4239-9afd-131e2a8d0559 Failed 修复后仍未通过 · fixture failure
+test_closed_program_and_failed_game (test_backend.BackendTest.test_closed_program_and_failed_game) ... ERROR:root:Task 3f16f1bb-95e7-4239-9afd-131e2a8d0559 failed: PlanError
 ok
+[worker] 86cf3223-d072-42c4-af9c-8004df61155f Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10，target Input should be less than or equal to 30
+[worker] 86cf3223-d072-42c4-af9c-8004df61155f Tester Chromium · catch · 启动、移动、时钟及绘制正常 · 0.42s
+test_creation_and_storage (test_backend.BackendTest.test_creation_and_storage) ... ok
+[worker] ee4a2f0d-0b2f-4ffe-b85e-bbb0241480b4 Reviewer 未通过 · fixture-render-fault / fixture-render-fault / 启动、数值或画面异常
+[worker] ee4a2f0d-0b2f-4ffe-b85e-bbb0241480b4 Fixer 根据诊断重新编写事件规则并复测 · fixture-render-fault / fixture-render-fault / 启动、数值或画面异常
+[worker] ee4a2f0d-0b2f-4ffe-b85e-bbb0241480b4 Tester Chromium · dodge · 启动、移动、时钟及绘制正常 · 0.39s
+test_deepseek_repair_and_meter (test_backend.BackendTest.test_deepseek_repair_and_meter) ... ok
+test_legacy_password_and_session (test_backend.BackendTest.test_legacy_password_and_session) ... ok
+test_model_repair_and_failure (test_backend.BackendTest.test_model_repair_and_failure) ... 127.0.0.1 - - [16/Dec/2026 14:01:50] "POST /v1/responses HTTP/1.1" 200 -
+[worker] 23cffcc2-5988-4399-8ccf-bca482f419f9 Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10
+[worker] 23cffcc2-5988-4399-8ccf-bca482f419f9 Tester Chromium · jump · 启动、移动、时钟及绘制正常 · 0.39s
+[worker] 50bfd62c-1955-4478-84d2-b3645c0436c7 Repair 修正参数并重新检查 · seconds Input should be greater than or equal to 10
+ok
+[worker] c922789a-0fed-46aa-86dc-59cbb6d71e7c Tester Chromium · jump · 启动、移动、时钟及绘制正常 · 0.43s
 test_restart (test_backend.BackendTest.test_restart) ... ok
-Ran 5 tests in 7.239s
+[worker] 81d2d748-f471-49b3-a5ff-13439c6467b5 Tester Chromium · breakout · 启动、移动、时钟及绘制正常 · 0.38s
+[worker] 19bedf4e-e068-4966-8b19-1b1fb5aab361 Tester Chromium · breakout · 启动、移动、时钟及绘制正常 · 0.42s
+[worker] 719655b7-17fe-4120-9560-d4e5d6a5b7d8 Tester Chromium · snake · 启动、移动、时钟及绘制正常 · 0.39s
+[worker] 461f387b-1822-41e8-8349-b549096ea667 Tester Chromium · arena · 启动、移动、时钟及绘制正常 · 0.42s
+test_revisions_and_mechanics (test_backend.BackendTest.test_revisions_and_mechanics) ... ok
+Ran 9 tests in 34.746s
 OK

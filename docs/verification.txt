@@ -1,41 +1,48 @@
 {
-  "id": "f211e7ab-1d2e-47ad-b9a3-736bbd0144b3",
+  "id": "e8159309-d305-4a2d-852b-9dbae5d85dc3",
   "title": "熔金小队",
-  "creator": "demo4fa883",
+  "creator": "demo70709e",
   "plays": 1,
-  "published_utc": "2026-12-15 12:36:54",
-  "mode": "local",
+  "published_utc": "2026-12-16 05:58:49",
+  "mode": "model",
   "state": "succeeded",
   "step": "可以预览",
-  "asset": "fe8ba101-845e-4068-8fbf-7f4c62d85884",
-  "manifest": "games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/manifest.json",
-  "spec": "{\"title\":\"熔金小队\",\"scene\":0,\"rule\":\"jump\",\"seconds\":20,\"target\":8,\"lives\":3,\"speed\":1.0,\"wave\":false,\"color\":\"橙\"}"
+  "asset": "e0958352-4348-452e-bf6f-3b165aacecc2",
+  "manifest": "games/e8159309-d305-4a2d-852b-9dbae5d85dc3/manifest.json",
+  "rule": "breakout",
+  "revision": 2,
+  "tokens": 1844,
+  "qa": "Chromium · breakout · 启动、移动、时钟及绘制正常 · 0.36s"
 }
 
-[api] GET /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
-[api] GET /api/tasks
-[api] POST /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/publish
 [api] GET /api/me
 [api] GET /api/games
 [api] POST /api/logout
+[web] GET /app.js
 [api] GET /api/me
 [api] GET /api/games
-[web] GET /play/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
 [api] GET /api/me
-[api] GET /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
-[api] GET /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3
-[api] POST /api/games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/play
+[web] GET /play/e8159309-d305-4a2d-852b-9dbae5d85dc3
+[api] GET /api/me
+[api] GET /api/games/e8159309-d305-4a2d-852b-9dbae5d85dc3
+[api] GET /api/games/e8159309-d305-4a2d-852b-9dbae5d85dc3
+[api] POST /api/games/e8159309-d305-4a2d-852b-9dbae5d85dc3/play
+[api] GET /api/me
 
-[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Asset 已读取 1053 字节 · 玩家角色
-[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Planner 本地规则规划 · 解析主题、目标与难度
-[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Designer 跳跃,枫谷 · 避开障碍，坚持 20 秒 · 3 条命
-[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Builder 编译 60 个关卡事件，打包 4 个文件
-[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Reviewer 规则与事件范围通过，已回读全部游戏文件
-[worker] f211e7ab-1d2e-47ad-b9a3-736bbd0144b3 Publisher 已保存 games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/manifest.json
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Asset 已读取 1053 字节 · 玩家角色
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Memory 沿用第 1 版规格和事件程序
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Planner 调用模型规划玩法
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Balance 复核玩法与创意的一致性，调整难度和目标
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Designer 打砖块,星际 · 55 秒内击碎砖块，达到 8 分 · 3 条命
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Coder 模型编写独立事件程序
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Builder 已生成 logic.js · 5 条规则 · 挡板反弹弹球，55秒内击碎砖块累计8分，共3条命；每6秒挡板反弹触发2秒护盾。
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Tester 第 1 次 Chromium 试玩 · 检查加载、输入和运行错误
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Tester Chromium · breakout · 启动、移动、时钟及绘制正常 · 0.36s
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Reviewer 已回读并校验 5 个文件
+[worker] e8159309-d305-4a2d-852b-9dbae5d85dc3 Publisher 已保存 games/e8159309-d305-4a2d-852b-9dbae5d85dc3/manifest.json
 
-[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/level.js 4007
-[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/game.js 8542
-[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/actor.png 1053
-[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/game.js 8542
-[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/level.js 4007
-[objects] games/f211e7ab-1d2e-47ad-b9a3-736bbd0144b3/actor.png 1053
+[objects] games/e8159309-d305-4a2d-852b-9dbae5d85dc3/actor.png 1053
+[objects] games/e8159309-d305-4a2d-852b-9dbae5d85dc3/logic.js 385
+[objects] games/e8159309-d305-4a2d-852b-9dbae5d85dc3/game.js 16086
+[objects] games/e8159309-d305-4a2d-852b-9dbae5d85dc3/level.js 10630
+[objects] games/e8159309-d305-4a2d-852b-9dbae5d85dc3/actor.png 1053

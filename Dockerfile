@@ -4,6 +4,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
 COPY . .
-RUN mkdir -p data/objects data/db && chown -R 1000:1000 data
+RUN mkdir -p data/objects data/db /jobs && chown -R 1000:1000 data /jobs
 USER 1000:1000
 CMD ["python", "-m", "backend", "web"]

@@ -1,10 +1,25 @@
 services:
+  qa:
+    build:
+      context: .
+      dockerfile: Dockerfile.qa
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=384m"]
+    volumes: ["jobs:/jobs"]
   objects:
     build: .
     command: python -m backend objects
     environment:
       BIND: 0.0.0.0
-    ports: ["127.0.0.1:4174:4174"]
+      PORT: 4173
+      STORE_PORT: 4174
+    ports: ["127.0.0.1:${OBJECT_PORT:-4274}:4174"]
     volumes: ["bucket:/srv/data/objects:ro"]
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:4174/health',timeout=2)"]
@@ -13,24 +28,36 @@ services:
       retries: 10
   web:
     build: .
-    ports: ["127.0.0.1:4173:4173"]
+    ports: ["127.0.0.1:${WEB_PORT:-4273}:4173"]
     depends_on:
+      qa:
+        condition: service_started
       objects:
         condition: service_healthy
     environment:
       BIND: 0.0.0.0
+      PORT: 4173
+      STORE_PORT: 4174
+      QA_DIR: /jobs
+      MODEL_API: ${MODEL_API:-chat}
+      MODEL_VISION: ${MODEL_VISION:-0}
+      INPUT_USD_PER_M: ${INPUT_USD_PER_M:-}
+      OUTPUT_USD_PER_M: ${OUTPUT_USD_PER_M:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       MODEL_KEY: ${MODEL_KEY:-}
-      MODEL_BASE: ${MODEL_BASE:-https://api.openai.com/v1}
-      MODEL_NAME: ${MODEL_NAME:-gpt-4.1-mini}
-      PUBLIC_STORE: ${PUBLIC_STORE:-http://127.0.0.1:4174}
+      MODEL_BASE: ${MODEL_BASE:-https://api.deepseek.com}
+      MODEL_NAME: ${MODEL_NAME:-deepseek-flash}
+      PUBLIC_STORE: ${PUBLIC_STORE:-http://127.0.0.1:4274}
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:4173/api/me',timeout=2)"]
       interval: 10s
       timeout: 3s
       retries: 5
     volumes:
+      - jobs:/jobs
       - database:/srv/data/db
       - bucket:/srv/data/objects
 volumes:
+  jobs:
   database:
   bucket:

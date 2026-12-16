@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as HTTPError
 from . import config, db, store, worker
 
 GAMES = """SELECT g.*,u.name author,v.manifest FROM games g
-           JOIN users u ON g.owner=u.id JOIN versions v ON v.game=g.id AND v.version=1"""
+           JOIN users u ON g.owner=u.id JOIN versions v ON v.game=g.id AND v.version=(SELECT MAX(version) FROM versions WHERE game=g.id)"""
 SESSION_TTL = 7 * 86400
 attempts = Counter()
 limit_lock = threading.Lock()
@@ -119,7 +119,7 @@ def throttle(email):
 
 @app.get("/api/me")
 def me(user=Depends(current)):
-    return dict(user=user, mode="model" if config.MODEL_KEY else "local", origin=config.ORIGIN)
+    return dict(user=user, mode="model" if config.MODEL_KEY else "local", origin=config.ORIGIN, vision=config.VISION, model=config.MODEL_NAME if config.MODEL_KEY else None)
 
 
 @app.post("/api/login")
@@ -225,24 +225,40 @@ def create(request: Request, owner=Depends(authenticated), body=Depends(payload)
                              (owner,)).fetchone()[0]
         if count >= 3:
             raise HTTPException(429, "请等待现有任务完成")
+        parent = body.get("parent")
+        if parent is not None:
+            if not isinstance(parent, str):
+                raise HTTPException(400, "版本无效")
+            prev = conn.execute("""SELECT t.asset,coalesce(r.root,t.id) AS root,coalesce(r.turn,1) AS turn
+                                FROM tasks t LEFT JOIN revisions r ON t.id=r.task
+                                WHERE t.id=? AND t.owner=? AND t.state='succeeded'""", (parent, owner)).fetchone()
+            if not prev:
+                raise HTTPException(404, "找不到可编辑版本")
+            if "asset" not in body:
+                asset = prev["asset"]
         tid = worker.submit(conn, owner, prompt.strip(), asset)
+        conn.execute("INSERT INTO revisions VALUES(?,?,?,?)",
+                     (tid, parent, prev["root"] if parent else tid, prev["turn"]+1 if parent else 1))
     request.app.state.worker.wake.set()
     return {"id": tid}
 
 
 @app.get("/api/tasks")
 def history(owner=Depends(authenticated)):
-    return db.rows("""SELECT t.*,g.title,g.published FROM tasks t LEFT JOIN games g ON t.id=g.id
+    return db.rows("""SELECT t.*,g.title,g.published,r.turn FROM tasks t LEFT JOIN games g ON t.id=g.id LEFT JOIN revisions r ON t.id=r.task
                       WHERE t.owner=? ORDER BY t.created DESC LIMIT 30""", owner)
 
 
 @app.get("/api/tasks/{tid}")
 def task(tid: str, owner=Depends(authenticated)):
     result = db.one("""SELECT t.*,g.published,v.manifest FROM tasks t LEFT JOIN games g ON t.id=g.id
-                       LEFT JOIN versions v ON v.game=t.id AND v.version=1 WHERE t.id=? AND t.owner=?""", tid, owner)
+                       LEFT JOIN versions v ON v.game=t.id AND v.version=(SELECT MAX(version) FROM versions WHERE game=g.id) WHERE t.id=? AND t.owner=?""", tid, owner)
     if not result:
         raise HTTPException(404, "任务不存在")
     result["logs"] = db.rows("SELECT * FROM logs WHERE task=? ORDER BY rowid", tid)
+    result["conversation"] = worker.conversation(tid)
+    result["usage"] = db.rows("SELECT role,model,incoming,outgoing,usd FROM usage WHERE task=? ORDER BY rowid", tid)
+    result["checks"] = db.rows("SELECT attempt,passed,report FROM checks WHERE task=? ORDER BY rowid", tid)
     return result
 
 

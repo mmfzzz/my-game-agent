@@ -4,7 +4,13 @@ import hashlib
 import json
 import logging
 import threading
+import tempfile
+import time
+from pathlib import Path
+
 from uuid import uuid4
+
+from .program import design
 
 from . import config, db, store
 from .planner import MODES, WORLDS, Spec, PlanError, plan
@@ -30,6 +36,10 @@ def submit(conn, owner, prompt, asset=None, mode=None):
 
 
 def publish(conn, tid, owner):
+    if not conn.execute("""SELECT 1 FROM tasks t WHERE t.id=? AND t.owner=? AND
+        (t.mode='seed' OR EXISTS(SELECT 1 FROM checks WHERE task=t.id AND passed=1)
+         OR NOT EXISTS(SELECT 1 FROM revisions WHERE task=t.id))""", (tid, owner)).fetchone():
+        return 0
     return conn.execute(
         "UPDATE games SET published=? WHERE id=? AND owner=? AND published IS NULL",
         (db.now(), tid, owner),
@@ -40,9 +50,12 @@ def compile_level(spec: Spec, actor, seed):
     if spec.rule in ("hunt", "catch"):
         action = "收集" if spec.rule == "hunt" else "接住"
         goal = f"{spec.seconds} 秒内{action} {spec.target} 颗星星"
+    elif spec.rule in ("arena", "snake", "breakout"):
+        action = {"arena": "收集星星", "snake": "吃星成长", "breakout": "击碎砖块"}[spec.rule]
+        goal = f"{spec.seconds} 秒内{action}，达到 {spec.target} 分"
     else:
         goal = f"避开障碍，坚持 {spec.seconds} 秒"
-    controls = {"jump": "空格或点击跳跃，可二段跳", "hunt": "方向键或拖动，自由移动"}
+    controls = {"arena": "方向键或拖动，自由移动", "snake": "方向键或滑动转向，穿墙循环，避免碰到尾巴", "jump": "空格或点击跳跃，可二段跳", "hunt": "方向键或拖动，自由移动"}
     events = []
     for i in range(spec.seconds * 3):
         digest = hashlib.sha256(f"{seed}{i}".encode()).digest()
@@ -69,33 +82,96 @@ def material(task, log):
         actor = "actor." + ext
         store.put(f"games/{task['id']}/{actor}", data)
         purpose = "动态背景" if ext == "mp4" else "玩家角色"
-        if ext != "mp4" and task["mode"] == "model":
+        if ext != "mp4" and task["mode"] == "model" and config.VISION:
             image = f"data:{store.TYPES[ext]};base64," + base64.b64encode(data).decode()
     log("Asset", f"已读取 {len(data)} 字节 · {purpose}")
     return prompt, actor, image
 
 
-def bundle(game, log):
-    prefix = "games/" + game["seed"] + "/"
+def conversation(tid):
+    return db.rows("""WITH RECURSIVE chain(id,depth) AS (
+        SELECT ?,0 UNION ALL SELECT r.parent,depth+1 FROM revisions r JOIN chain c ON c.id=r.task
+        WHERE r.parent IS NOT NULL AND depth<29)
+        SELECT t.id,t.prompt,g.title,g.description,r.parent,coalesce(r.turn,1) AS turn FROM chain c
+        JOIN tasks t ON t.id=c.id LEFT JOIN revisions r ON r.task=c.id
+        LEFT JOIN games g ON g.id=t.id ORDER BY c.depth DESC""", tid)
+
+
+def candidate(game, logic):
     files = {name: (config.ROOT / "runtime" / name).read_bytes() for name in ("index.html", "game.js")}
     level = json.dumps(game, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     files["level.js"] = ("globalThis.level=" + level).encode()
-    names = list(files)
+    files["logic.js"] = logic
     if game["asset"]:
-        names.append(game["asset"])
-    manifest = dict(protocol=1, entry="index.html", files=names, controls=game["controls"], goal=game["goal"])
-    log("Builder", f"编译 {len(game['events'])} 个关卡事件，打包 {len(names)} 个文件")
+        files[game["asset"]] = store.get(f"games/{game['seed']}/{game['asset']}")
+    return files
+
+
+def check_browser(files):
+    if not config.QA_DIR:
+        from .probe import probe
+        return probe(files)
+    with tempfile.TemporaryDirectory(dir=config.QA_DIR) as tmp:
+        path = Path(tmp)
+        for name, content in files.items():
+            (path / name).write_bytes(content)
+        (path / "ready").touch()
+        result = path / "result.json"
+        deadline = time.monotonic() + 35
+        while time.monotonic() < deadline:
+            if result.exists():
+                return json.loads(result.read_text())
+            time.sleep(.15)
+    raise PlanError("试玩服务超时，请检查 QA 容器")
+
+
+def bundle(game, files, log):
+    prefix = "games/" + game["seed"] + "/"
+    manifest = dict(protocol=1, entry="index.html", files=list(files), controls=game["controls"],
+                    goal=game["goal"], hint=game["hint"],
+                    sha256={name: hashlib.sha256(data).hexdigest() for name, data in files.items()})
     for name, data in files.items():
         store.put(prefix + name, data)
-    for name in names:
-        data = store.get(prefix + name)
-        if not data or (name in files and data != files[name]):
+        if store.get(prefix + name) != data:
             raise PlanError("构建文件校验失败")
-    log("Reviewer", "规则与事件范围通过，已回读全部游戏文件")
+    log("Reviewer", f"已回读并校验 {len(files)} 个文件")
     key = prefix + "manifest.json"
     store.put(key, json.dumps(manifest, ensure_ascii=False).encode())
     log("Publisher", "已保存 " + key)
     return key
+
+
+def generate(task, game, spec, prompt, previous, log):
+    tid = task["id"]
+    feedback = ""
+    program = None
+    for attempt in (1, 2):
+        if feedback:
+            log("Fixer", "根据诊断重新编写事件规则并复测 · " + feedback[:180])
+        log("Coder", "模型编写独立事件程序" if task["mode"] == "model" else "本地编排玩法事件")
+        try:
+            program = design(task, spec, prompt, previous, feedback, program.model_dump() if program else None)
+            logic = program.compile(spec.rule)
+            game["hint"] = program.hint
+            files = candidate(game, logic)
+            log("Builder", f"已生成 logic.js · {len(program.rules)} 条规则 · {program.hint}")
+            if task["mode"] == "seed":
+                return files, program
+            log("Tester", f"第 {attempt} 次 Chromium 试玩 · 检查加载、输入和运行错误")
+            verdict = check_browser(files)
+            if not verdict["ok"]:
+                raise PlanError(verdict["report"])
+        except PlanError as exc:
+            feedback = str(exc)[:400]
+            db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 0, feedback, db.now())
+            log("Reviewer", "未通过 · " + feedback)
+            if feedback.startswith(("模型请求失败", "模型连接失败", "试玩服务超时", "QA 环境错误")):
+                raise
+            continue
+        db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 1, verdict["report"], db.now())
+        log("Tester", verdict["report"])
+        return files, program
+    raise PlanError("修复后仍未通过 · " + feedback)
 
 
 def build(task):
@@ -111,21 +187,34 @@ def build(task):
         prompt, actor, image = material(task, log)
         seed = task["mode"] == "seed"
         title = next((name for name, p, _ in EXAMPLES if p == prompt), None) if seed else None
-        spec = plan(prompt, image, task["mode"], log, title)
+        history = conversation(tid)[:-1]
+        previous = prior_program = None
+        if history:
+            row = db.one("SELECT spec FROM versions WHERE game=? ORDER BY version DESC LIMIT 1", history[-1]["id"])
+            previous = json.loads(row["spec"])
+            prior_program = previous.pop("program", None)
+            log("Memory", f"沿用第 {history[-1]['turn']} 版规格和事件程序")
+            if task["asset"] and task["asset"] == db.one("SELECT asset FROM tasks WHERE id=?", history[-1]["id"])["asset"]:
+                prompt = task["prompt"]
+        spec = plan(prompt, image, task["mode"], log, title, task=tid, previous=previous, history=history[-6:])
+        if previous and spec.rule != previous["rule"]:
+            prior_program = None
         game = compile_level(spec, actor, tid)
         tags = MODES[spec.rule] + "," + WORLDS[spec.scene]
         log("Designer", f"{tags} · {game['goal']} · {spec.lives} 条命")
-        manifest = bundle(game, log)
+        files, program = generate(task, game, spec, prompt, prior_program, log)
+        manifest = bundle(game, files, log)
         desc = prompt if seed else game["goal"] + " · " + game["controls"]
         with db.connect(write=True) as conn:
             conn.execute("INSERT INTO games(id,owner,title,description,tags,cover) VALUES(?,?,?,?,?,?)",
                          (tid, owner, spec.title, desc, tags, spec.scene))
-            conn.execute("INSERT INTO versions VALUES(?,1,?,?)", (tid, manifest, spec.model_dump_json()))
+            conn.execute("INSERT INTO versions VALUES(?,1,?,?)", (tid, manifest, json.dumps(dict(**spec.model_dump(), program=program.model_dump()), ensure_ascii=False)))
             conn.execute("UPDATE tasks SET state='succeeded', step='可以预览', error=NULL WHERE id=?", (tid,))
             if seed:
                 publish(conn, tid, owner)
     except Exception as exc:
         error = str(exc) if isinstance(exc, PlanError) else "生成失败，请检查素材及服务日志"
+        log("Failed", error[:180])
         logging.error("Task %s failed: %s", tid, type(exc).__name__)
         db.execute("UPDATE tasks SET state='failed',error=? WHERE id=?", error[:180], tid)
 

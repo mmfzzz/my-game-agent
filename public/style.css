@@ -677,3 +677,17 @@ iframe {
   font-size: 13px;
   margin: auto;
 }
+
+#tags, .controls, #ideas {flex-wrap:wrap}
+.studio > *, .log span {min-width:0}
+#chat {max-height:225px;overflow-y:auto;overflow-wrap:anywhere}
+.turn {background:#fff1e9;border-radius:12px 12px 2px 12px;font-size:14px;margin:15px 0 6px 12px;padding:10px 14px;line-height:1.6}
+#chat p {padding:0 8px;line-height:1.6}
+.steps {display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:15px 0 22px}
+.steps span {font-size:12px;text-align:center;padding:7px 0;background:#f1f1f6;color:#615f71;border-radius:6px}
+.steps .ok {background:#dcf5eb;color:#196347}
+.steps .now {background:#ff653a;color:white}
+.log time {margin-left:auto;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.meter {padding:12px;background:#f6f5ff;border-radius:10px;font-size:13px;margin-bottom:12px}
+.meter summary {cursor:pointer}
+@media (max-width:600px) {.log strong {min-width:66px}.log {font-size:12px;gap:6px}.steps {gap:2px}}

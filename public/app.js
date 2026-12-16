@@ -106,7 +106,7 @@ async function home() {
     );
   }
   function render() {
-    $("#tags").innerHTML = ["全部", "跳跃", "闪避", "收集", "接物"]
+    $("#tags").innerHTML = ["全部", "跳跃", "闪避", "收集", "接物", "打砖块", "贪吃蛇", "自由挑战"]
       .map(
         (tag) =>
           `<button class="chip ${tag === filter ? "chosen" : ""}">${tag}</button>`,
@@ -167,20 +167,34 @@ function login() {
 let timer;
 async function create() {
   const local = me.mode === "local";
-  main.innerHTML = `<div class="row heading"><h2>创作工作室</h2><small>${local ? "本地规则模式 · 未连接模型" : "AI 模型已配置"}</small></div>
- <div class="studio"><aside><form class="panel pad"><h3>想做一个什么游戏？</h3>
+  main.innerHTML = `<div class="row heading"><h2>创作工作室</h2><small>${local ? "本地规则模式 · 未连接模型" : esc(me.model) + " · 模型模式"}</small></div>
+ <div class="studio"><aside><form class="panel pad"><div class="row"><h3 id="topic">想做一个什么游戏？</h3><div class="spacer"></div><button type="button" id="new" class="chip">新建</button></div>
+ <div id="chat"></div>
  <textarea name="prompt" maxlength="1000" required placeholder="例如，做一个《极光之旅》，让企鹅在 40 秒内接住 12 颗冰晶。"></textarea>
- <div id="ideas">${["太空闪避", "枫林跳跃", "海底寻宝"].map((s, i) => `<button type="button" class="chip" data-idea="${i}">${s}</button>`).join("")}</div>
+ <div id="ideas">${["打砖块", "贪吃蛇", "自由挑战"].map((s, i) => `<button type="button" class="chip" data-idea="${i}">${s}</button>`).join("")}</div>
  <label class="upload">${icon("upload")}<span>上传素材（可选）</span><input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,text/plain"></label><button type="button" id="clear" hidden>移除素材</button>
  <p>图片用作角色，MP4 用作背景（≤ 5 MB），TXT 补充创意（≤ 4 KB）。发布后游戏素材可公开访问。</p>
- <p>${local ? "可用《标题》命名，指定跳跃、收集、接住或闪避，支持秒数、数量、速度、生命和波浪轨迹。" : "创意、文本及图片会传给已配置的模型服务。"}</p>
+ <p>${local ? "试试跳跃、闪避、接住或收集，也可以指定护盾、时间、速度和生命。" : (me.vision ? "创意、文本及图片会传给模型服务。" : "模型接收文字创意与 TXT，图片和视频留在本地。")}</p>
  <button class="primary" id="generate">${icon("spark")}生成游戏</button></form>
  <section class="panel pad" id="history"><h3>我的作品</h3><div id="past"></div></section></aside>
  <section class="panel pad result"><div id="status"></div><div id="viewer"></div><div id="logs"></div></section></div>`;
   const file = $("input[type=file]"),
     prompt = $("textarea");
   let asset = null,
-    active = null;
+    active = null, parent = null;
+  $("#new").onclick = () => {
+    clearTimeout(timer);
+    active = parent = null;
+    $("#chat").innerHTML = $("#logs").innerHTML = $("#status").innerHTML = "";
+    $("#viewer").innerHTML = '<div class="empty"><h2>新作品</h2><p>输入创意，或者选择左侧玩法。</p></div>';
+    $("#generate").disabled = false;
+    $("#generate").textContent = "生成游戏";
+    $("#topic").textContent = "想做一个什么游戏？";
+    prompt.value = "";
+    prompt.placeholder = "描述新游戏的玩法与目标";
+    $("#clear").click();
+    prompt.focus();
+  };
   file.onchange = () => {
     asset = null;
     $(".upload span").textContent = file.files[0]?.name || "上传素材（可选）";
@@ -194,9 +208,9 @@ async function create() {
     const i = e.target.dataset.idea;
     if (i !== undefined)
       prompt.value = [
-        "《星尘旅人》太空中躲避波浪轨迹的陨石，坚持 25 秒，3 条命。",
-        "《枫之谷》小狐狸跳跃跨越岩石，坚持 30 秒。",
-        "《蓝海之心》潜艇在海底 40 秒收集 10 颗星星。",
+        "《星际反弹》太空打砖块，45 秒获得 8 分，3 条命。",
+        "《枫林长蛇》贪吃蛇，穿越枫谷，40 秒获得 8 分。",
+        "《蓝海之心》海底自由挑战，有环绕障碍和磁铁，40 秒获得 10 分。",
       ][i];
   };
   async function history() {
@@ -205,7 +219,7 @@ async function create() {
       tasks
         .map(
           (t) =>
-            `<button data-id="${t.id}"><span>${esc(t.title || t.prompt)}</span><small>${t.published ? "已发布" : t.state === "succeeded" ? "草稿" : esc(t.state)}</small></button>`,
+            `<button data-id="${t.id}"><span>V${t.turn || 1} · ${esc(t.title || t.prompt)}</span><small>${t.published ? "已发布" : t.state === "succeeded" ? "草稿" : esc(t.state)}</small></button>`,
         )
         .join("") || "<p>暂无作品</p>";
     document
@@ -222,8 +236,15 @@ async function create() {
     if (changed) $("#viewer").innerHTML = "";
     const t = await api("tasks/" + tid);
     if (active !== tid) return;
-    if (load) {
-      prompt.value = t.prompt;
+    const done = t.state === "succeeded", failed = t.state === "failed";
+    const last = t.conversation.at(-1);
+    parent = done ? t.id : last.parent;
+    $("#generate").disabled = !done && !failed;
+    $("#generate").textContent = done ? "生成修改版" : failed ? "重新生成" : "正在生成…";
+    $("#topic").textContent = parent ? "继续修改作品" : "想做一个什么游戏？";
+    if (load || done || failed) {
+      prompt.placeholder = parent ? "比如改成 45 秒，每 6 秒获得护盾，其他保持不变" : "描述玩法、主题和目标";
+      prompt.value = done ? "" : t.prompt;
       file.value = "";
       asset = t.asset;
       $("#clear").hidden = !asset;
@@ -231,18 +252,32 @@ async function create() {
         ? "沿用已上传素材"
         : "上传素材（可选）";
     }
+    const thread = $("#chat");
+    thread.innerHTML = t.conversation.map(m =>
+      `<div class="turn">V${m.turn} · ${esc(m.prompt)}</div>` +
+      (m.title ? `<p><b>${esc(m.title)}</b> · ${esc(m.description)}</p>` : "")).join("");
+    thread.scrollTop = thread.scrollHeight;
+    const agents = ["Planner","Balance","Coder","Builder","Tester","Publisher"];
+    const steps = ["规划","平衡","编程","构建","试玩","保存"];
+    const i = agents.indexOf(t.step);
+    const usage = t.usage;
+    const total = name => usage.some(r => r[name] == null) ? null : usage.reduce((n,r) => n+r[name],0);
+    const cost = total("usd");
+    const meter = usage.length ? `<details class="meter"><summary>${usage.length} 次调用 · 输入 ${total("incoming") ?? "未知"} / 输出 ${total("outgoing") ?? "未知"} tokens · ${cost == null ? "费用未知" : "约 $" + cost.toFixed(6)}</summary>` +
+      usage.map(r => `<p>${esc(r.role)} · ${esc(r.model)} · ${r.incoming ?? "?"} → ${r.outgoing ?? "?"} tokens</p>`).join("") + "</details>" : "";
     $("#status").innerHTML =
-      `<div class="row"><h3>${esc(t.step)}</h3><div class="spacer"></div><small>${t.state}</small></div>`;
+      `<div class="row"><h3>${esc(t.step)}</h3><div class="spacer"></div><small>V${last.turn} · ${done ? "已完成" : failed ? "未通过" : "生成中"}</small></div>
+      <div class="steps">${steps.map((s,k)=>`<span class="${done || k<i ? "ok" : k===i ? "now" : ""}">${s}</span>`).join("")}</div>`;
     $("#logs").innerHTML =
-      `<h4>生成记录 · ${t.mode === "local" ? "本地规则" : "模型"}</h4>` +
+      `<h4>生成记录 · ${t.mode === "local" ? "本地规则 · 无模型费用" : "模型"}</h4>${meter}` +
       t.logs
         .map(
           (l) =>
-            `<div class="log"><strong>${esc(l.agent)}</strong>${esc(l.detail)}</div>`,
+            `<div class="log"><strong>${esc(l.agent)}</strong><span>${esc(l.detail)}</span><time>+${((l.at-t.created)/1000).toFixed(1)}s</time></div>`,
         )
         .join("") +
       (t.manifest
-        ? `<a class="source" href="${esc(me.origin + "/" + t.manifest)}" target="_blank" rel="noreferrer">查看 manifest.json ↗</a>`
+        ? `<a class="source" href="${esc(me.origin + "/" + t.manifest)}" target="_blank" rel="noreferrer">查看 manifest.json ↗</a>　<a class="source" href="${esc(me.origin + "/" + t.manifest.replace("manifest.json","logic.js"))}" target="_blank" rel="noreferrer">查看 logic.js ↗</a>`
         : "");
     if (t.state === "succeeded") {
       $("#viewer").innerHTML =
@@ -277,12 +312,11 @@ async function create() {
         if (file.files[0].size > 5242880) throw Error("素材不能超过 5 MB");
         asset = (await api("assets", file.files[0])).id;
       }
-      const t = await api("tasks", { prompt: prompt.value, asset });
+      const t = await api("tasks", { prompt: prompt.value, asset, parent });
       await watch(t.id);
       await history();
     } catch (e) {
       warn(e);
-    } finally {
       b.disabled = false;
     }
   };
