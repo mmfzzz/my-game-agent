@@ -81,13 +81,16 @@ function end(win) {
   running = false;
   show(win ? "营业目标达成" : "打烊啦", "交付 "+state.sales+" 单 · 剩余 "+state.coins+" 金", "重新开始");
 }
-function tick(now) {
+function advance(dt) {
   if (running && !paused) {
     const before = Math.floor(elapsed);
-    elapsed += (now-last)/1000;
+    elapsed += dt;
     if (Math.floor(elapsed)!==before) paint();
     if (elapsed>=seconds) end(false);
   }
+}
+function tick(now) {
+  advance((now-last)/1000);
   last=now;
   requestAnimationFrame(tick);
 }

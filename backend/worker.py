@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .program import Program, design
+from .quality import RequirementAgent, audit, fix_effects
 from .economy import Economy, make_shop
 from .orchestration import Workflow, pacing, program_role
 
@@ -38,6 +39,9 @@ def submit(conn, owner, prompt, asset=None, mode=None):
 
 
 def publish(conn, tid, owner):
+    report = conn.execute("SELECT document FROM evaluations WHERE task=?", (tid,)).fetchone()
+    if report and json.loads(report["document"])["status"] != "passed":
+        return 0
     if not conn.execute("""SELECT 1 FROM tasks t WHERE t.id=? AND t.owner=? AND
         (t.mode='seed' OR EXISTS(SELECT 1 FROM checks WHERE task=t.id AND passed=1)
          OR NOT EXISTS(SELECT 1 FROM revisions WHERE task=t.id))""", (tid, owner)).fetchone():
@@ -114,7 +118,19 @@ def candidate(game, logic):
     return files
 
 
-def check_browser(files):
+def verify_metrics(metrics, effects):
+    runs = metrics.get("runs", [])
+    observed = metrics.get("effects", [])
+    if ([r["policy"] for r in runs] != ["idle", "normal", "expert"]
+            or not metrics.get("restart") or not metrics.get("wins")
+            or metrics["wins"] != sum(r["win"] for r in runs[1:])
+            or len(observed) != sum("every" in r for r in effects)
+            or any(r["expected"] != r["observed"] for r in observed)):
+        raise PlanError("QA 环境错误 · 缺少 V2.2 试玩证据，请重建 QA 服务")
+
+
+def check_browser(files, effects=()):
+    files = {**files, "expected.json": json.dumps(effects).encode()}
     if not config.QA_DIR:
         from .probe import probe
         return probe(files)
@@ -148,7 +164,7 @@ def bundle(game, files, log):
     return key
 
 
-def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log):
+def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log, review):
     """Fan out independent design jobs and join them before the publish gate."""
     tid = task["id"]
     flow = Workflow(tid, spec, mission, log)
@@ -190,12 +206,20 @@ def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log
         if "Pacing" in inputs:
             game["phases"] = inputs["Pacing"]
         program, logic, error = inputs[role]
-        feedback = ""
-        for attempt in (1, 2):
+        feedback, action, seen = "", "", set()
+        for attempt in range(1, 4):
+            checks, metrics, category = [], {}, "compile"
             try:
-                if attempt == 2:
-                    log("Fixer", "根据诊断重新编写程序并复测 · " + feedback[:180])
-                    program = write(feedback, program.model_dump() if program else None)
+                if attempt > 1:
+                    log("Fixer", f"修复 {attempt-1}/2 · {action} · {feedback[:160]}")
+                    if action == "调整节奏":
+                        # Preserve target, timer and lives. Change the challenge, never the test.
+                        before = game["speed"]
+                        game["speed"] = round(max(.6, before*.8), 3)
+                        review.doc["adjustments"].append(f"调整节奏 · 速度倍率 {before} → {game['speed']}")
+                    elif action != "修正机制":
+                        program = write(feedback, program.model_dump() if program else None)
+                    program = fix_effects(program, review.doc)
                     logic = program.compile(spec.rule)
                 elif error:
                     raise error
@@ -208,21 +232,49 @@ def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log
                 log("Builder", f"生成 logic.js · {detail} · {program.hint}")
                 if task["mode"] == "seed":
                     return game, files, program
-                log("Tester", f"第 {attempt} 次 Chromium 试玩 · 检查加载、输入和运行错误")
-                verdict = check_browser(files)
+                category = "contract"
+                checks = audit(review.doc, game, program)
+                unmet = [c["label"]+" 应为 "+c["expected"] for c in checks if not c["passed"]]
+                if unmet:
+                    raise PlanError("需求不符 · "+"，".join(unmet))
+                log("Acceptance", f"{len(checks)} 项配置与机制检查通过")
+                category = "runtime"
+                log("Tester", f"第 {attempt} 次 Chromium 试玩 · 静置对照、普通策略、进阶策略")
+                verdict = check_browser(files, review.doc["effects"])
+                metrics = verdict.get("metrics", {})
                 if not verdict["ok"]:
+                    if verdict["report"].startswith("自动试玩未通关"):
+                        category = "difficulty"
                     raise PlanError(verdict["report"])
+                verify_metrics(metrics, review.doc["effects"])
             except PlanError as exc:
                 feedback = str(exc)[:400]
                 db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 0, feedback, db.now())
                 log("Reviewer", "未通过 · " + feedback)
-                if feedback.startswith(("模型请求失败", "模型连接失败", "试玩服务超时", "QA 环境错误")):
-                    raise
+                terminal = feedback.startswith(("模型请求失败","模型连接失败","模型预算","试玩服务超时",
+                                                "QA 环境错误","素材解码","机制周期须"))
+                key = (category, feedback)
+                action = "重新生成逻辑"
+                if category == "difficulty" and not shop and game["speed"]>.6 and attempt == 1:
+                    action = "调整节奏"
+                elif category == "contract" and (
+                        (not shop and review.doc["effects"]) or review.doc["fields"].get("upgrade") is False
+                ):
+                    action = "修正机制"
+                if terminal or attempt == 3 or (key in seen and category!="difficulty"):
+                    action = ""
+                review.record(attempt, category, feedback, checks, metrics, action)
+                if not action:
+                    raise PlanError(("修复后仍未通过 · " if attempt>1 else "")+feedback)
+                seen.add(key)
+                if metrics:
+                    feedback += " · 各轮表现 " + json.dumps(metrics["runs"],ensure_ascii=False)[:450]
                 continue
             db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", tid, attempt, 1, verdict["report"], db.now())
+            review.record(attempt,"pass",verdict["report"],checks,metrics,"")
             log("Tester", verdict["report"])
             return game, files, program
-        raise PlanError("修复后仍未通过 · " + feedback)
+        raise PlanError("已达到修复上限")
 
     def save_package(inputs):
         game, files, _ = inputs["Builder"]
@@ -250,6 +302,7 @@ def build(task):
             conn.execute("UPDATE tasks SET step=? WHERE id=?", (agent, tid))
         config.event("worker", tid, agent, detail)
 
+    review = None
     try:
         prompt, actor, image = material(task, log)
         seed = task["mode"] == "seed"
@@ -265,13 +318,18 @@ def build(task):
             log("Memory", f"沿用第 {history[-1]['turn']} 版规格和事件程序")
             if task["asset"] and task["asset"] == db.one("SELECT asset FROM tasks WHERE id=?", history[-1]["id"])["asset"]:
                 prompt = task["prompt"]
+        if not seed:
+            review = RequirementAgent(tid, prompt, log)
         spec, mission = plan(prompt, image, task["mode"], log, title, task=tid, previous=previous,
                              history=history[-6:], prior_stages=len(prior_phases or []) or 1)
+        if review:
+            spec = review.align(spec, mission)
         if previous and spec.rule != previous["rule"]:
             prior_program = prior_phases = None
-        game, program, manifest = execute_plan(task, spec, mission, prompt, actor, prior_program, prior_phases, log)
+        game, program, manifest = execute_plan(task, spec, mission, prompt, actor, prior_program, prior_phases, log, review)
         tags = MODES[spec.rule] + "," + WORLDS[spec.scene]
         saved = dict(**spec.model_dump(), program=program.model_dump())
+        saved["speed"] = game["speed"]
         if game.get("phases"):
             saved["phases"] = game["phases"]
         desc = prompt if seed else game["goal"] + " · " + game["controls"]
@@ -284,6 +342,8 @@ def build(task):
                 publish(conn, tid, owner)
     except Exception as exc:
         error = str(exc) if isinstance(exc, PlanError) else "生成失败，请检查素材及服务日志"
+        if review:
+            review.fail(error[:180])
         log("Failed", error[:180])
         logging.error("Task %s failed: %s", tid, type(exc).__name__)
         db.execute("UPDATE tasks SET state='failed',error=? WHERE id=?", error[:180], tid)

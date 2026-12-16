@@ -6,3 +6,5 @@
 !public/**
 !runtime/
 !runtime/**
+
+!backend/playtest.js

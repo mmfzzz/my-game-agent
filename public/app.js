@@ -356,6 +356,38 @@ function planSummary(workflow) {
     <div class="jobs">${chips}</div></div>`;
 }
 
+function qualityReport(doc) {
+  if (!doc) return "";
+  const states = {planning:"提取需求",testing:"验证中",repairing:"修复中",failed:"未通过",passed:"通过"};
+  const policies = {idle:"静置对照",normal:"普通策略",expert:"进阶策略"};
+  if (doc.adjustments.some(s => s.startsWith("范围调整"))) states.passed = "按调整后的目标通过";
+  const last = doc.attempts.at(-1);
+  const metrics = last?.metrics;
+  const summary = metrics?.runs ? "主动策略 " + metrics.wins + "/2 通关 · " + metrics.difficulty : "";
+  const rounds = doc.attempts.map(a => {
+    const checks = a.checks.map(c => `<li class="${c.passed ? "met" : "miss"}">
+      <strong>${c.passed ? "✓" : "×"} ${esc(c.label)}</strong>
+      <span>${c.passed ? esc(c.actual) : "要求 " + esc(c.expected) + "，实际 " + esc(c.actual)}</span></li>`).join("");
+    const triggers = (a.metrics.effects || []).map(r =>
+      `<p>${esc(r.name)} · ${r.expected ? "实际触发 "+esc(r.observed)+" / 应触发 "+esc(r.expected)+" 次" : "本轮未达到触发条件，仅核对了规则"}</p>`).join("");
+    const trials = a.metrics.runs?.map(r => `<tr><th scope="row">${policies[r.policy]}</th>
+      <td>${esc(r.seconds)}s</td><td>${esc(r.points)}</td><td>${esc(r.inputs)}</td>
+      <td class="${r.win ? "met" : ""}">${esc(r.outcome)}</td></tr>`).join("");
+    return `<details ${a === last ? "open" : ""}><summary>第 ${esc(a.number)} 轮 · ${a.category==="pass" ? "通过" : "未通过"}${a.action ? " → "+esc(a.action) : ""}</summary>
+      <p>${esc(a.report)}</p>
+      ${checks ? '<ul>'+checks+'</ul>' : ""}
+      ${triggers}
+      ${trials ? `<table><thead><tr><th>策略</th><th>用时</th><th>成绩</th><th>操作</th><th>结果</th></tr></thead>
+        <tbody>${trials}</tbody></table><small>同一关卡的模拟对局，成绩为得分、生存秒数或订单数。通关情况仅供参考。</small>` : ""}
+    </details>`;
+  }).join("");
+  return `<section id="qaReport" aria-label="需求验收与试玩"><h4>需求验收与试玩 <span class="${doc.status==="passed" ? "met" : "miss"}">${states[doc.status]}</span></h4>
+    ${summary ? "<strong>"+esc(summary)+"</strong>" : ""}
+    ${doc.adjustments.map(x=>"<p>"+esc(x)+"</p>").join("")}
+    ${rounds}${doc.error ? '<p class="miss">'+esc(doc.error)+'</p>' : ""}
+  </section>`;
+}
+
 async function create() {
   const local = me.mode === "local";
   main.innerHTML = `<div class="row heading"><h2>创作工作室</h2><small>${local ? "本地规则模式 · 未连接模型" : esc(me.model) + " · 模型模式"}</small></div>
@@ -462,7 +494,7 @@ async function create() {
     $("#status").innerHTML =
       `<div class="row"><h3>${esc(t.step)}</h3><div class="spacer"></div><small>V${last.turn} · ${done ? "已完成" : failed ? "未通过" : "生成中"}</small></div>
       ${t.workflow ? planSummary(t.workflow) : `<div class="steps">${steps.map((s,k)=>`<span class="${done || k<i ? "ok" : k===i ? "now" : ""}">${s}</span>`).join("")}</div>`}`;
-    $("#logs").innerHTML =
+    $("#logs").innerHTML = qualityReport(t.evaluation) +
       `<h4>生成记录 · ${t.mode === "local" ? "本地规则 · 无模型费用" : "模型"}</h4>${meter}` +
       t.logs
         .map(

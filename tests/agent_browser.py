@@ -11,7 +11,7 @@ def check(page, base):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(base + "/register")
-    page.fill("[name=email]", f"v21-{uuid4().hex[:8]}@example.org")
+    page.fill("[name=email]", f"v22-{uuid4().hex[:8]}@example.org")
     page.fill("[name=password]", str(uuid4()))
     page.click("form button")
     page.get_by_text("经营咖啡店", exact=True).click()
@@ -21,6 +21,14 @@ def check(page, base):
     expect(page.locator(".jobs .done")).to_have_count(5)
     expect(page.locator(".mission")).to_contain_text("3 阶段")
     page.screenshot(path="tmp/plan.jpg",full_page=True)
+    report = page.locator("#qaReport")
+    expect(report).to_contain_text("主动策略")
+    expect(report.locator("tbody tr")).to_have_count(3)
+    expect(report.locator("li.miss")).to_have_count(0)
+    report.screenshot(path="tmp/quality.jpg")
+    page.set_viewport_size({"width":390,"height":844})
+    assert report.evaluate("el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth")
+    page.set_viewport_size({"width":1440,"height":960})
     frame = page.frame_locator("iframe")
     frame.locator("section button").click()
     buttons = frame.locator("#actions button")
@@ -50,6 +58,7 @@ def check(page, base):
     assert page.locator("#publish:enabled").count(), page.locator("#viewer").inner_text()
     expect(page.locator(".mission")).to_contain_text("复用逻辑")
     expect(page.locator(".mission")).to_contain_text("75 秒")
+    expect(report).to_contain_text("75")
     page.click("#publish")
     page.wait_for_url(base+"/")
     page.get_by_text("模拟经营", exact=True).filter(visible=True).first.click()
@@ -57,7 +66,7 @@ def check(page, base):
     frame.get_by_text("开始游戏").click()
     expect(frame.locator("#clock")).to_contain_text("75 秒")
     assert not errors, errors
-    print("PASS V2.1 plan, production, orders, upgrade, win, restart, reuse, publish, play", page.url)
+    print("PASS V2.2 quality report, mobile, plan, production, orders, upgrade, win, restart, reuse, publish, play", page.url)
 
 
 if __name__ == "__main__":

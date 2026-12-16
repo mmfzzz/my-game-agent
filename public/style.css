@@ -769,3 +769,18 @@ body:has(#discussion[open]) {overflow:hidden}
 .jobs .done {background:#e2f6ee;color:#176044}
 .jobs .running {background:#fff0d9;color:#904319}
 .jobs .failed {background:#ffe1df;color:#a22129}
+
+#qaReport {margin:20px 0;padding:16px;border-radius:14px;background:#f6f7fb;font-size:14px;overflow-wrap:anywhere}
+#qaReport h4 {margin:0 0 8px;font-size:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+#qaReport summary {cursor:pointer;font-weight:650;padding-top:12px}
+#qaReport small {white-space:normal;padding:0;background:none}
+#qaReport p,#qaReport small {display:block;color:var(--muted);line-height:1.55;margin:8px 0}
+#qaReport ul {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:6px 18px;list-style:none;padding:0}
+#qaReport li {display:flex;justify-content:space-between;gap:8px}
+#qaReport li span {text-align:right;color:var(--ink)}
+#qaReport table {width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+#qaReport :is(td,th) {padding:7px 0;border-top:1px solid var(--line)}
+#qaReport th:first-child {text-align:left}
+#qaReport .met {color:#127356}
+#qaReport .miss {color:#ab3b19}
+@media(max-width:600px) {#qaReport {font-size:12px;padding:10px}#qaReport h4 {font-size:14px}}

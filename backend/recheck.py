@@ -4,6 +4,7 @@ import json
 from uuid import uuid4
 
 from . import config, db, store, worker
+from .quality import audit
 from .planner import Spec
 from .economy import Economy
 from .program import Program, enforce_timers
@@ -31,13 +32,24 @@ def recheck(tid):
     if asset:
         store.put("games/" + level["seed"] + "/" + asset, store.get(old + "/" + asset))
     files = worker.candidate(level, program.compile(spec.rule))
-    verdict = worker.check_browser(files)
+    evaluation = db.one("SELECT document FROM evaluations WHERE task=?", tid)
+    doc = json.loads(evaluation["document"]) if evaluation else None
+    effects = doc["effects"] if doc else []
+    checks = audit(doc, level, program) if doc else []
+    if not all(c["passed"] for c in checks):
+        raise RuntimeError("新版本与原始验收要求不一致")
+    verdict = worker.check_browser(files, effects)
     if not verdict["ok"]:
         raise RuntimeError(verdict["report"])
+    worker.verify_metrics(verdict["metrics"], effects)
     key = worker.bundle(level, files, lambda *args: config.event("recheck", tid, *args))
     with db.connect(write=True) as conn:
         conn.execute("INSERT INTO versions VALUES(?,?,?,?)", (tid, row["version"] + 1, key,
                      json.dumps(dict(**data, program=program.model_dump()), ensure_ascii=False)))
+        if doc:
+            doc["attempts"].append(dict(number=len(doc["attempts"])+1, category="pass",
+                report="重新构建 · "+verdict["report"], checks=checks, metrics=verdict["metrics"], action=""))
+            conn.execute("UPDATE evaluations SET document=? WHERE task=?", (json.dumps(doc, ensure_ascii=False), tid))
         conn.execute("INSERT INTO logs VALUES(?,?,?,?)", (tid, "Recheck", program.hint + " · " + verdict["report"], db.now()))
     print(key, program.hint, verdict["report"])
 
