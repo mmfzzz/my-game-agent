@@ -5,7 +5,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;color:#342337;font:600 2.15vw/1.4 system-ui,sans-serif;background:#fff2d3}
-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.25}
+video,#backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.25}
 main{position:relative;height:100vh;padding:2vw 3vw;display:grid;grid-template-rows:5vw 11.7vw 7vw 1fr 3vw;gap:1.4vw}
 header,aside,footer,#stock,section{display:flex;align-items:center;gap:1.4vw}
 header strong{font-size:2.7vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:35vw}
@@ -42,6 +42,7 @@ h1{font-size:5vw;line-height:1.12;overflow-wrap:anywhere;color:#ffe5ac}
 section button{margin-top:1.5vw;background:#ffce65;border-radius:6vw;padding:1.6vw 6vw;font-size:2.6vw}
 section span{font-size:1.9vw}
 </style>
+<img id="backdrop" alt="" hidden>
 <video muted loop playsinline hidden></video>
 <main>
   <header><strong></strong><span id="phase"></span><span id="clock"></span><button id="sound">音效 关</button><button id="pause">暂停</button></header>

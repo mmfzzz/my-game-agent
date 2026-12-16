@@ -22,15 +22,20 @@ def recheck(tid):
                enforce_timers(Program.model_validate(raw), row["prompt"]))
     spec = Spec.model_validate(data)
     old = row["manifest"].rsplit("/", 1)[0]
-    asset = next((name for name in json.loads(store.get(row["manifest"]))["files"] if name.startswith("actor.")), None)
+    names = json.loads(store.get(row["manifest"]))["files"]
+    asset = next((name for name in names if name.startswith("actor.")),None)
+    background = next((name for name in names if name.startswith("background.")),None)
     level = worker.compile_level(spec, asset, tid)
     level.update(seed=str(uuid4()), hint=program.hint)
     if phases:
         level["phases"] = data["phases"] = phases
     if spec.rule == "workshop":
         level["economy"] = program.model_dump()
-    if asset:
-        store.put("games/" + level["seed"] + "/" + asset, store.get(old + "/" + asset))
+    if background:
+        level["background"] = background
+    for name in (asset,background):
+        if name:
+            store.put("games/" + level["seed"] + "/" + name, store.get(old + "/" + name))
     files = worker.candidate(level, program.compile(spec.rule))
     evaluation = db.one("SELECT document FROM evaluations WHERE task=?", tid)
     doc = json.loads(evaluation["document"]) if evaluation else None

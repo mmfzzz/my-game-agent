@@ -113,17 +113,21 @@ let actor,
   video = $("video");
 const ready = () => parent.postMessage({ type: "ready" }, "*");
 const fail = () => parent.postMessage({ type: "fail" }, "*");
-if (asset?.endsWith("mp4")) {
-  video.onloadeddata = ready;
-  video.onerror = fail;
-  video.src = asset;
-  video.play().catch(() => {});
-} else if (asset) {
-  actor = new Image();
-  actor.onload = ready;
-  actor.onerror = fail;
-  actor.src = asset;
-} else ready();
+let backdrop;
+const loads = [];
+function loadVisual(el,name,movie=false) {
+  loads.push(new Promise((resolve,reject) => {
+    el[movie ? "onloadeddata" : "onload"] = resolve;
+    el.onerror = reject;
+    el.src = name;
+    if (movie) el.play().catch(()=>{});
+  }));
+}
+if (asset && !asset.endsWith(".mp4")) loadVisual(actor = new Image(),asset);
+const background = level.background || (asset?.endsWith(".mp4") ? asset : null);
+if (background?.endsWith(".mp4")) loadVisual(video,background,true);
+else if (background) loadVisual(backdrop = new Image(),background);
+Promise.all(loads).then(ready,fail);
 let playing = false,
   items,
   x,
@@ -504,6 +508,7 @@ function draw() {
   g.addColorStop(1, horizon);
   rect(0, 0, 720, 405, g);
   if (video.readyState >= 2) c.drawImage(video, 0, 0, 720, 405);
+  else if (backdrop?.naturalWidth) c.drawImage(backdrop, 0, 0, 720, 405);
   else {
     c.fillStyle = light;
     c.beginPath();

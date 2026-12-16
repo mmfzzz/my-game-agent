@@ -43,6 +43,7 @@ async function api(path, data) {
           method: "POST",
           headers: {
             "X-Orbit": "1",
+            ...(file ? {"X-Filename":encodeURIComponent(data.name.slice(0,120))} : {}),
             "Content-Type": file
               ? data.type || "application/octet-stream"
               : "application/json",
@@ -388,6 +389,115 @@ function qualityReport(doc) {
   </section>`;
 }
 
+const artRoles = {actor:"角色",background:"背景",reference:"仅作参考"};
+const thumb = item => `<img loading="lazy" src="/api/assets/${encodeURIComponent(item.id)}/preview" alt="${esc(item.name)}">`;
+function swatches(item) {
+  return item.palette.filter(c=>/^#[a-f0-9]{6}$/i.test(c)).map(c=>`<i style="background:${c}" title="${c}"></i>`).join("");
+}
+function mediaFacts(item) {
+  const facts = item.kind === "video" ? `${item.keyframes.length} 张关键帧 · ${item.movement}` :
+    `${item.width} × ${item.height} · ${item.alpha ? "含透明" : "不透明"}`;
+  return [facts,item.layout].filter(Boolean).join(" · ");
+}
+function artReport(doc) {
+  if (!doc?.design) return "";
+  const cards = Object.entries(doc.items || {}).map(([role,item])=>
+    `<div class="artResult ${role}">${thumb(item)}<b>${artRoles[role]}</b>
+      <span>${esc(mediaFacts(item))}</span><div>${swatches(item)}</div></div>`).join("");
+  return `<section class="artReport"><h4>美术与素材 · ${esc(doc.method)}</h4>
+    <p>${esc(doc.design.summary)}</p><div class="artGallery">${cards}</div>
+    <p>${esc([doc.sprite,...doc.checks].filter(Boolean).join(" · "))}</p>
+    ${doc.warning ? "<p>"+esc(doc.warning)+"</p>" : ""}
+    <p>${doc.sent ? "本轮已提交缩略图供视觉模型分析" : "本轮未向模型发送图片或视频"}</p></section>`;
+}
+function artControls(local) {
+  return `<div class="artTools">
+    <div class="row"><strong>像素美术</strong><div class="spacer"></div>
+    <button type="button" id="library" class="chip">我的素材库</button></div>
+    <div id="slots"></div>
+    <p>${local ? "本地绘制会根据创意与色板生成素材。" : "选择生成后，AI 设计配色与造型，系统绘制像素图。"} 角色和背景将随游戏发布，参考素材仅用于分析。</p>
+    <label class="artUse">上传用途<select id="useAs"><option value="auto">自动匹配</option>
+    <option value="actor">角色图片</option><option value="background">场景背景</option>
+    <option value="reference">仅作参考</option></select></label>
+    <label class="upload">${icon("upload")}<span>上传图片、MP4 或 TXT</span>
+    <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,text/plain"></label>
+    <span id="textAsset"></span><button type="button" id="clear" hidden>清空素材</button>
+    <p>图片和 MP4 ≤ 5 MB，TXT ≤ 4 KB。自动匹配将图片用作角色、视频用作背景。上传后图片和视频保存至私有素材库。</p>
+    <p>${local ? "当前仅在本机分析。" : "创意、TXT 及所选素材的色彩和变化统计可发给模型。默认不发送画面。"}</p>
+    ${!local && me.vision ? '<label class="consent"><input type="checkbox" id="vision">本次允许向视觉模型发送所选图片缩略图和视频关键帧</label>' : ""}
+  </div>
+  <dialog id="mediaLibrary"><div class="row"><h3>我的素材库</h3><div class="spacer"></div>
+    <button type="button" class="chip" id="closeLibrary">关闭</button></div>
+    <p>选择用途即可替换当前素材，不影响已保存的作品。</p>
+    <div id="assetsGrid"></div><button type="button" class="chip" id="moreAssets" hidden>查看更多</button>
+  </dialog>`;
+}
+function setupArt(local) {
+  let items = {}, slots = {}, currentPage = [], cursor = 0;
+  const box = $("#mediaLibrary");
+  function render() {
+    $("#slots").innerHTML = Object.keys(artRoles).map(role => {
+      const id = slots[role], item = items[role], generate = id === "generate";
+      if (role==="reference" && !id) return "";
+      return `<div class="artSlot">
+        <div class="mini">${item ? thumb(item) : icon(generate ? "spark" : "upload")}</div>
+        <div><b>${artRoles[role]}</b><span>${generate ? "随游戏生成" : esc(item?.name || "内置素材")}</span></div>
+        ${role!=="reference" ? `<button type="button" id="gen-${role}" data-gen="${role}" aria-pressed="${generate}">${generate?"已选生成":(local?"本地绘制":"AI 生成")}</button>` : ""}
+        ${id && !generate ? `<button type="button" data-remove="${role}" aria-label="移除${artRoles[role]}">×</button>` : ""}
+        </div>`;
+    }).join("");
+    $("#clear").hidden = !Object.values(slots).some(v=>v && v!=="generate") && !$("#textAsset").textContent;
+  }
+  function set(role,item) {
+    if ($("#vision")) $("#vision").checked = false;
+    if (role==="actor" && item?.kind==="video") throw Error("视频只能作为背景或参考");
+    slots[role] = item?.id || "";
+    items[role] = item;
+    render();
+  }
+  function restore(doc) {
+    slots = {...doc?.slots};
+    items = {...doc?.items};
+    if ($("#vision")) $("#vision").checked = false;
+    $("#useAs").value = "auto";
+    render();
+  }
+  $("#slots").onclick = e => {
+    const data = e.target.closest("button")?.dataset;
+    if (data?.remove) set(data.remove,null);
+    if (data?.gen) {
+      const role = data.gen;
+      if ($("#vision")) $("#vision").checked = false;
+      slots[role] = slots[role]==="generate" ? "" : "generate";
+      items[role] = null;
+      render();
+    }
+  };
+  async function library(more) {
+    const results = await api("assets?before="+(more?cursor:0));
+    cursor = results.at(-1)?.cursor || 0;
+    currentPage = more ? currentPage.concat(results) : results;
+    $("#moreAssets").hidden = results.length<24;
+    $("#assetsGrid").innerHTML = currentPage.map((item,index)=>
+      `<article>${thumb(item)}<b>${esc(item.name)}</b><span>${esc(mediaFacts(item))} · ${esc(item.tone)}</span>
+       <div>${swatches(item)}</div>
+       <div class="row">${Object.keys(artRoles).filter(r=>r!=="actor"||item.kind!=="video").map(role=>
+        `<button type="button" data-item="${index}" data-role="${role}">${artRoles[role]}</button>`).join("")}</div></article>`).join("") ||
+        "<p>上传图片、视频或生成美术资源后，可在这里重复使用。</p>";
+    if (!box.open) box.showModal();
+  }
+  $("#assetsGrid").onclick = e => {
+    if (!e.target.dataset.role) return;
+    set(e.target.dataset.role,currentPage[e.target.dataset.item]);
+    box.close();
+  };
+  $("#library").onclick = () => library(false).catch(warn);
+  $("#moreAssets").onclick = () => library(true).catch(warn);
+  $("#closeLibrary").onclick = () => box.close();
+  restore(null);
+  return {restore,set, request:()=>({...slots,vision:!!$("#vision")?.checked})};
+}
+
 async function create() {
   const local = me.mode === "local";
   main.innerHTML = `<div class="row heading"><h2>创作工作室</h2><small>${local ? "本地规则模式 · 未连接模型" : esc(me.model) + " · 模型模式"}</small></div>
@@ -395,19 +505,20 @@ async function create() {
  <div id="chat"></div>
  <textarea name="prompt" maxlength="1000" required placeholder="例如，做一个《极光之旅》，让企鹅在 40 秒内接住 12 颗冰晶。"></textarea>
  <div id="ideas">${["打砖块", "贪吃蛇", "自由挑战", "经营咖啡店"].map((s, i) => `<button type="button" class="chip" data-idea="${i}">${s}</button>`).join("")}</div>
- <label class="upload">${icon("upload")}<span>上传素材（可选）</span><input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,text/plain"></label><button type="button" id="clear" hidden>移除素材</button>
- <p>图片用作角色，MP4 用作背景（≤ 5 MB），TXT 补充创意（≤ 4 KB）。发布后游戏素材可公开访问。</p>
- <p>${local ? "试试跳跃、闪避、接住或收集，也可以指定护盾、时间、速度和生命。" : (me.vision ? "创意、文本及图片会传给模型服务。" : "模型接收文字创意与 TXT，图片和视频留在本地。")}</p>
+ ${artControls(local)}
  <button class="primary" id="generate">${icon("spark")}生成游戏</button></form>
  <section class="panel pad" id="history"><h3>我的作品</h3><div id="past"></div></section></aside>
  <section class="panel pad result"><div id="status"></div><div id="viewer"></div><div id="logs"></div></section></div>`;
   const file = $("input[type=file]"),
     prompt = $("textarea");
+  const visuals = setupArt(local);
+  let uploadRun = 0;
   let asset = null,
     active = null, parent = null;
   $("#new").onclick = () => {
     clearTimeout(timer);
     active = parent = null;
+    file.disabled = $("#clear").disabled = false;
     $("#chat").innerHTML = $("#logs").innerHTML = $("#status").innerHTML = "";
     $("#viewer").innerHTML = '<div class="empty"><h2>新作品</h2><p>输入创意，或者选择左侧玩法。</p></div>';
     $("#generate").disabled = false;
@@ -418,14 +529,44 @@ async function create() {
     $("#clear").click();
     prompt.focus();
   };
-  file.onchange = () => {
-    asset = null;
-    $(".upload span").textContent = file.files[0]?.name || "上传素材（可选）";
-    $("#clear").hidden = !file.files.length;
+  function restoreArt(doc,original=null) {
+    uploadRun++;
+    asset = original;
+    file.value = "";
+    $("#textAsset").textContent = asset ? "沿用已上传素材" : "";
+    $(".upload span").textContent = "上传图片、MP4 或 TXT";
+    visuals.restore(doc);
+  }
+  file.onchange = async () => {
+    const data = file.files[0];
+    if (!data) return;
+    const run = ++uploadRun, use = $("#useAs").value;
+    $("#generate").disabled = true;
+    $(".upload span").textContent = "正在读取素材…";
+    try {
+      if (data.size > 5242880) throw Error("素材不能超过 5 MB");
+      const item = await api("assets",data);
+      if (run !== uploadRun) return;
+      if (item.kind==="text") {
+        asset = item.id;
+        $("#textAsset").textContent = "创意补充 · "+data.name;
+        $("#clear").hidden = false;
+      } else {
+        visuals.set(use==="auto" ? (item.kind==="video" ? "background" : "actor") : use,item);
+      }
+    } catch (e) {
+      warn(e);
+    } finally {
+      if (run===uploadRun) {
+        file.value = "";
+        $(".upload span").textContent = "上传图片、MP4 或 TXT";
+        $("#generate").disabled = false;
+      }
+    }
   };
   $("#clear").onclick = () => {
-    file.value = "";
-    file.onchange();
+    restoreArt(null);
+    $("#generate").disabled = false;
   };
   $("#ideas").onclick = (e) => {
     const i = e.target.dataset.idea;
@@ -464,6 +605,8 @@ async function create() {
     const last = t.conversation.at(-1);
     parent = done ? t.id : last.parent;
     $("#generate").disabled = !done && !failed;
+    file.disabled = !done && !failed;
+    $("#clear").disabled = !done && !failed;
     $("#generate").textContent = done ? "生成修改版" : failed ? "重新生成" : "正在生成…";
     $("#topic").textContent = parent ? "继续修改作品" : "想做一个什么游戏？";
     if (load || done || failed) {
@@ -471,12 +614,7 @@ async function create() {
         t.workflow?.requirements.mode === "模拟经营" ? "例如改成 75 秒，其他保持不变" :
         "比如改成 45 秒，每 6 秒获得护盾，其他保持不变";
       prompt.value = done ? "" : t.prompt;
-      file.value = "";
-      asset = t.asset;
-      $("#clear").hidden = !asset;
-      $(".upload span").textContent = asset
-        ? "沿用已上传素材"
-        : "上传素材（可选）";
+      restoreArt(t.art,t.asset);
     }
     const thread = $("#chat");
     thread.innerHTML = t.conversation.map(m =>
@@ -494,7 +632,7 @@ async function create() {
     $("#status").innerHTML =
       `<div class="row"><h3>${esc(t.step)}</h3><div class="spacer"></div><small>V${last.turn} · ${done ? "已完成" : failed ? "未通过" : "生成中"}</small></div>
       ${t.workflow ? planSummary(t.workflow) : `<div class="steps">${steps.map((s,k)=>`<span class="${done || k<i ? "ok" : k===i ? "now" : ""}">${s}</span>`).join("")}</div>`}`;
-    $("#logs").innerHTML = qualityReport(t.evaluation) +
+    $("#logs").innerHTML = artReport(t.art) + qualityReport(t.evaluation) +
       `<h4>生成记录 · ${t.mode === "local" ? "本地规则 · 无模型费用" : "模型"}</h4>${meter}` +
       t.logs
         .map(
@@ -534,11 +672,7 @@ async function create() {
     const b = $("#generate");
     b.disabled = true;
     try {
-      if (file.files[0] && !asset) {
-        if (file.files[0].size > 5242880) throw Error("素材不能超过 5 MB");
-        asset = (await api("assets", file.files[0])).id;
-      }
-      const t = await api("tasks", { prompt: prompt.value, asset, parent });
+      const t = await api("tasks", { prompt: prompt.value, asset, parent, art:visuals.request() });
       await watch(t.id);
       await history();
     } catch (e) {

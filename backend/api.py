@@ -7,6 +7,7 @@ import re
 import secrets
 import threading
 import time
+from urllib.parse import unquote
 from collections import Counter
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -15,7 +16,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import community, config, db, store, worker
+from . import community, config, db, media, store, worker
+from .inference import PlanError
 
 GAMES = """SELECT g.*,u.name author,v.manifest FROM games g
            JOIN users u ON g.owner=u.id JOIN versions v ON v.game=g.id AND v.version=(SELECT MAX(version) FROM versions WHERE game=g.id)"""
@@ -180,11 +182,27 @@ async def upload_bytes(request: Request):
 @app.post("/api/assets")
 def upload(request: Request, owner=Depends(authenticated), data=Depends(upload_bytes)):
     ext = extension(data, request.headers.get("content-type", "").split(";")[0])
-    aid = str(uuid4())
-    key = f"uploads/{aid}/source.{ext}"
-    store.put(key, data)
-    db.execute("INSERT INTO assets VALUES(?,?,?,?)", aid, owner, key, len(data))
-    return {"id": aid}
+    label = unquote(request.headers.get("x-filename",""))[:48] or "上传素材."+ext
+    try:
+        return media.save(owner,data,ext,label)
+    except PlanError as exc:
+        raise HTTPException(400,str(exc)) from None
+
+
+@app.get("/api/assets")
+def library(before: int = 0, owner=Depends(authenticated)):
+    rows = db.rows("""SELECT a.id,v.rowid AS cursor,v.info FROM visual_assets v JOIN assets a ON v.asset=a.id
+                      WHERE a.owner=? AND (?=0 OR v.rowid<?) ORDER BY v.rowid DESC LIMIT 24""",owner,before,before)
+    return [dict(id=r["id"],cursor=r["cursor"],**json.loads(r["info"])) for r in rows]
+
+
+@app.get("/api/assets/{aid}/preview")
+def preview(aid: str, owner=Depends(authenticated)):
+    try:
+        media.find(aid,owner)
+    except PlanError:
+        raise HTTPException(404,"素材不可用") from None
+    return Response(store.get(f"uploads/{aid}/preview.png"),media_type="image/png")
 
 
 @app.get("/api/games")
@@ -256,7 +274,17 @@ def create(request: Request, owner=Depends(authenticated), body=Depends(payload)
                 raise HTTPException(404, "找不到可编辑版本")
             if "asset" not in body:
                 asset = prev["asset"]
+        try:
+            art = media.options(conn,owner,body,parent,asset)
+        except PlanError as exc:
+            raise HTTPException(400,str(exc)) from None
+        # Legacy API clients pass one image or video as asset. In V2.3 the
+        # visual slots are authoritative, and only TXT belongs in tasks.asset.
+        if asset and not conn.execute("SELECT key FROM assets WHERE id=?",(asset,)).fetchone()["key"].endswith(".txt"):
+            asset = None
         tid = worker.submit(conn, owner, prompt.strip(), asset)
+        if any(art["slots"].values()):
+            conn.execute("INSERT INTO artwork VALUES(?,?)",(tid,json.dumps(art)))
         conn.execute("INSERT INTO revisions VALUES(?,?,?,?)",
                      (tid, parent, prev["root"] if parent else tid, prev["turn"]+1 if parent else 1))
     request.app.state.worker.wake.set()
@@ -275,6 +303,18 @@ def task(tid: str, owner=Depends(authenticated)):
                        LEFT JOIN versions v ON v.game=t.id AND v.version=(SELECT MAX(version) FROM versions WHERE game=g.id) WHERE t.id=? AND t.owner=?""", tid, owner)
     if not result:
         raise HTTPException(404, "任务不存在")
+    result["art"] = media.document(tid)
+    if result["asset"] and not result["art"]:
+        # Display the legacy selection in its proper slot when editing V2.2.
+        legacy = db.one("SELECT key FROM assets WHERE owner=? AND id=?",owner,result["asset"])
+        if legacy and not legacy["key"].endswith(".txt"):
+            role = "background" if legacy["key"].endswith(".mp4") else "actor"
+            try:
+                item = media.find(result["asset"],owner)
+                result["art"] = dict(slots={role:result["asset"]},items={role:item})
+            except PlanError:
+                pass
+            result["asset"] = None
     result["logs"] = db.rows("SELECT * FROM logs WHERE task=? ORDER BY rowid", tid)
     evaluation = db.one("SELECT document FROM evaluations WHERE task=?", tid)
     result["evaluation"] = json.loads(evaluation["document"]) if evaluation else None

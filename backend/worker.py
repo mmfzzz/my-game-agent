@@ -1,5 +1,4 @@
 """Single SQLite-backed task consumer. Model calls never run on request threads."""
-import base64
 import hashlib
 import json
 import logging
@@ -15,7 +14,7 @@ from .quality import RequirementAgent, audit, fix_effects
 from .economy import Economy, make_shop
 from .orchestration import Workflow, pacing, program_role
 
-from . import config, db, store
+from . import artwork, config, db, media, store
 from .planner import MODES, WORLDS, Spec, PlanError, plan
 
 EXAMPLES = [
@@ -75,25 +74,20 @@ def compile_level(spec: Spec, actor, seed):
 def material(task, log):
     prompt = task["prompt"]
     if not task["asset"]:
-        log("Asset", "使用内置像素素材")
-        return prompt, None, None
-    asset = db.one("SELECT * FROM assets WHERE id=? AND owner=?", task["asset"], task["owner"])
+        return prompt
+    asset = db.one("SELECT key FROM assets WHERE id=? AND owner=?", task["asset"], task["owner"])
     if not asset:
         raise PlanError("素材不可用")
-    data = store.get(asset["key"])
-    ext = asset["key"].rsplit(".", 1)[1]
-    image = actor = None
-    if ext == "txt":
+    if asset["key"].endswith(".txt"):
+        data = store.get(asset["key"])
         prompt += "\n" + data.decode("utf-8", errors="replace")[:1000]
-        purpose = "创意补充"
-    else:
-        actor = "actor." + ext
-        store.put(f"games/{task['id']}/{actor}", data)
-        purpose = "动态背景" if ext == "mp4" else "玩家角色"
-        if ext != "mp4" and task["mode"] == "model" and config.VISION:
-            image = f"data:{store.TYPES[ext]};base64," + base64.b64encode(data).decode()
-    log("Asset", f"已读取 {len(data)} 字节 · {purpose}")
-    return prompt, actor, image
+        log("Asset", f"已读取 {len(data)} 字节 · 创意补充")
+    elif not media.document(task["id"]):
+        # A job queued by V2.2 may still refer to a single visual attachment.
+        with db.connect(write=True) as conn:
+            doc = media.options(conn,task["owner"],{},None,task["asset"])
+            conn.execute("INSERT INTO artwork VALUES(?,?)",(task["id"],json.dumps(doc)))
+    return prompt
 
 
 def conversation(tid):
@@ -105,7 +99,7 @@ def conversation(tid):
         LEFT JOIN games g ON g.id=t.id ORDER BY c.depth DESC""", tid)
 
 
-def candidate(game, logic):
+def candidate(game, logic, art_files=None):
     runtime = config.ROOT / "runtime"
     workshop = game["rule"] == "workshop"
     files = {"index.html": (runtime / ("workshop.html" if workshop else "index.html")).read_bytes(),
@@ -113,8 +107,10 @@ def candidate(game, logic):
     level = json.dumps(game, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     files["level.js"] = ("globalThis.level=" + level).encode()
     files["logic.js"] = logic
-    if game["asset"]:
-        files[game["asset"]] = store.get(f"games/{game['seed']}/{game['asset']}")
+    for key in ("asset","background"):
+        name = game.get(key)
+        if name:
+            files[name] = art_files[name] if art_files and name in art_files else store.get(f"games/{game['seed']}/{name}")
     return files
 
 
@@ -164,7 +160,7 @@ def bundle(game, files, log):
     return key
 
 
-def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log, review):
+def execute_plan(task, spec, mission, prompt, previous, prior_phases, log, review, art_files):
     """Fan out independent design jobs and join them before the publish gate."""
     tid = task["id"]
     flow = Workflow(tid, spec, mission, log)
@@ -173,7 +169,10 @@ def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log
     brief = prompt + ("\n机制要求：" + mission.brief if mission.brief else "")
 
     def level_job(_):
-        game = compile_level(spec, actor, tid)
+        game = compile_level(spec, "actor.png" if "actor.png" in art_files else None, tid)
+        for name in ("background.png","background.mp4"):
+            if name in art_files:
+                game["background"] = name
         log("Designer", MODES[spec.rule] + " · " + game["goal"])
         return game
 
@@ -226,7 +225,7 @@ def execute_plan(task, spec, mission, prompt, actor, previous, prior_phases, log
                 if shop:
                     game["economy"] = program.model_dump()
                 game["hint"] = program.hint
-                files = candidate(game, logic)
+                files = candidate(game, logic, art_files)
                 detail = (f"{len(program.resources)} 种资源，{len(program.actions)} 项操作" if shop
                           else f"{len(program.rules)} 条事件规则")
                 log("Builder", f"生成 logic.js · {detail} · {program.hint}")
@@ -304,7 +303,7 @@ def build(task):
 
     review = None
     try:
-        prompt, actor, image = material(task, log)
+        prompt = material(task, log)
         seed = task["mode"] == "seed"
         title = next((name for name, p, _ in EXAMPLES if p == prompt), None) if seed else None
         history = conversation(tid)[:-1]
@@ -320,13 +319,20 @@ def build(task):
                 prompt = task["prompt"]
         if not seed:
             review = RequirementAgent(tid, prompt, log)
-        spec, mission = plan(prompt, image, task["mode"], log, title, task=tid, previous=previous,
-                             history=history[-6:], prior_stages=len(prior_phases or []) or 1)
+        art = artwork.prepare(task,prompt,log) if not seed else None
+        art_files = artwork.files_for(task,art)
+        if not art:
+            log("Asset","使用内置像素素材")
+        spec, mission = plan(prompt, None, task["mode"], log, title, task=tid, previous=previous,
+                             history=history[-6:], visual=artwork.planning_context(art), prior_stages=len(prior_phases or []) or 1)
         if review:
             spec = review.align(spec, mission)
         if previous and spec.rule != previous["rule"]:
             prior_program = prior_phases = None
-        game, program, manifest = execute_plan(task, spec, mission, prompt, actor, prior_program, prior_phases, log, review)
+        game, program, manifest = execute_plan(task, spec, mission, prompt, prior_program, prior_phases, log, review, art_files)
+        if art:
+            art["checks"].append("浏览器加载与试玩通过")
+            media.persist(tid,art)
         tags = MODES[spec.rule] + "," + WORLDS[spec.scene]
         saved = dict(**spec.model_dump(), program=program.model_dump())
         saved["speed"] = game["speed"]
