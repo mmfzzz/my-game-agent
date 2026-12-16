@@ -1,0 +1,36 @@
+services:
+  objects:
+    build: .
+    command: python -m backend objects
+    environment:
+      BIND: 0.0.0.0
+    ports: ["127.0.0.1:4174:4174"]
+    volumes: ["bucket:/srv/data/objects:ro"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:4174/health',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  web:
+    build: .
+    ports: ["127.0.0.1:4173:4173"]
+    depends_on:
+      objects:
+        condition: service_healthy
+    environment:
+      BIND: 0.0.0.0
+      MODEL_KEY: ${MODEL_KEY:-}
+      MODEL_BASE: ${MODEL_BASE:-https://api.openai.com/v1}
+      MODEL_NAME: ${MODEL_NAME:-gpt-4.1-mini}
+      PUBLIC_STORE: ${PUBLIC_STORE:-http://127.0.0.1:4174}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:4173/api/me',timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - database:/srv/data/db
+      - bucket:/srv/data/objects
+volumes:
+  database:
+  bucket:
